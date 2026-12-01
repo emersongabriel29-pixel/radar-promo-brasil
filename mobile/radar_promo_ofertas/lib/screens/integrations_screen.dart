@@ -95,21 +95,17 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 48 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0),
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: integrationGroups.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final group = integrationGroups[index];
-                return ChoiceChip(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final group in integrationGroups)
+                ChoiceChip(
                   label: Text(group),
                   selected: selectedGroup == group,
                   onSelected: (_) => setState(() => selectedGroup = group),
-                );
-              },
-            ),
+                ),
+            ],
           ),
           const SizedBox(height: 14),
           if (filtered.isEmpty)

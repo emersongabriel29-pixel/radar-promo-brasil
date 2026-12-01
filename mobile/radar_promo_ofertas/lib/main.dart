@@ -676,6 +676,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ],
                     const SizedBox(height: 10),
+                    if (offers.isNotEmpty) ...[
                     const Text('Sugestões de busca', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
                     SingleChildScrollView(
@@ -735,7 +736,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           Text(
                                             store.modeLabel,
                                             style: TextStyle(
-                                              color: store.textColor.withValues(alpha: 0.85),
+                                              color: store.textColor,
                                               fontSize: 11,
                                               fontWeight: FontWeight.w600,
                                             ),
@@ -751,6 +752,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
+                    ],
                   ],
                   if (tab == 0 && offers.isNotEmpty) ...[
                     DropdownButtonFormField<String>(

@@ -121,10 +121,12 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Amazon Brasil'), findsOneWidget);
+    await tester.ensureVisible(find.text('Buscar ofertas').first);
     await tester.tap(find.text('Buscar ofertas').first);
     await tester.pumpAndSettle();
     expect(selectedStore, 'Amazon');
 
+    await tester.ensureVisible(find.text('Infraestrutura & Feed'));
     await tester.tap(find.text('Infraestrutura & Feed'));
     await tester.pumpAndSettle();
     expect(find.text('Supabase Edge Function (Feed Público)'), findsOneWidget);
