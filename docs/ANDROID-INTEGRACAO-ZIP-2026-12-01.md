@@ -42,3 +42,7 @@ Código integrado da725727879185fdc3a5e7dcc33498a34ea2ec2d: pub get, analyze e s
 Hatchable reconfirmado v674/v3 sem deploy. GET público /api/offers no principal retornou429usage_limit em01/12 (2,1h/2,0h do plano); não foi presumida recuperação automática por mudança de mês. Limitação externa não foi ocultada nem alterado o plano. Backend, Supabase e dados não foram modificados.
 
 Durante a execução, main avançou para43faf0adc42e3f2ab05bf8018ff3b95863a23228 com documentação exclusiva do site público. Comparação confirmou somente3arquivos de documentação; reconciliados na dev preservando texto das duas tarefas e registrando main como segundo parent, sem merge de backend ou arquivos Android divergentes.
+
+## Revisão visual do candidato
+
+18renders reais de widgets da725727 (artefato15490426897, SHA2563085b8d784955d626ca41f6264c8b02a917e4405f227ad8a473a5b346a985eb8) inspecionados; não são aparelho. Tema escuro/claro legíveis, mas atalhos novos empurravam preço para baixo da primeira viewport. Agrupados em seção expansível para priorizar ofertas, mantendo acesso a todos os atalhos. Correspondências de alerta também são atualizadas ao retornar ao feed/favoritos. Correção nesta validação final requer recompilar o candidato solicitado; o candidato anterior não será assinado nem entregue.

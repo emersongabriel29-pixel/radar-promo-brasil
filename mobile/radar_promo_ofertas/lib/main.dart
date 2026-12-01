@@ -525,6 +525,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onDestinationSelected: (v) {
           FocusScope.of(context).unfocus();
           setState(() => tab = [0, 1, 5, 2, 4][v]);
+          if (v == 0 || v == 3) { _refreshAlertMatches(); }
         },
         destinations: const [
           NavigationDestination(
@@ -677,6 +678,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                     const SizedBox(height: 10),
                     if (offers.isNotEmpty) ...[
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('Atalhos de busca'),
+                      subtitle: const Text('Sugestões de produtos e lojas'),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                     const Text('Sugestões de busca', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
                     SingleChildScrollView(
@@ -752,6 +759,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
+                      ],
+                    ),
                     ],
                   ],
                   if (tab == 0 && offers.isNotEmpty) ...[
