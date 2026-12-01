@@ -121,12 +121,18 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Amazon Brasil'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Buscar ofertas').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Buscar ofertas').first);
     await tester.pumpAndSettle();
     expect(selectedStore, 'Amazon');
 
+    await tester.drag(find.byType(ListView).first, const Offset(0, 800));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Infraestrutura & Feed'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Infraestrutura & Feed'));
     await tester.pumpAndSettle();
     expect(find.text('Supabase Edge Function (Feed Público)'), findsOneWidget);

@@ -32,3 +32,5 @@ Segunda tentativa2823293: analyze aprovado;105testes aprovados e2falhas. Mensage
 ## Compilação pontual solicitada
 
 Após análise/testes/recursos/guard Gradle passarem no mesmo job, um único commit identificado habilita APK0.4.0+6 de teste arm64. Não usa a opção audits_validated nem altera o guard de produção. Assinatura original será aplicada localmente e conferida antes da entrega; credenciais não são enviadas ao CI. Nenhuma alegação de25auditorias homologadas, instalação ou produção. Gatilho será removido após entrega. split-per-abi com target único evita diretórios auxiliares de outras arquiteturas.
+
+Terceira tentativa71e68bd:106testes aprovados;1falha no teste novo do diretório (clique fora da viewport). Simplificado o card informativo, removendo detalhes técnicos sem utilidade para o comprador; teste faz rolagem real e aguarda estabilização antes do toque. Nenhum teste/regra removido e nenhum APK gerado nas tentativas reprovadas.

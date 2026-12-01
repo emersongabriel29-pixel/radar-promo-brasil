@@ -150,29 +150,9 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final cap in item.capabilities)
-                          Chip(
-                            label: Text(cap, style: const TextStyle(fontSize: 12)),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
                     Text(
-                      item.authModel,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      item.limits,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                      'Conexão não verificada neste aplicativo. Consulte o Radar Promo Brasil para configuração e diagnóstico.',
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 12),
                     Wrap(
