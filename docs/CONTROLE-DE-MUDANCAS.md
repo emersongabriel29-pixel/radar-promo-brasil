@@ -1,5 +1,7 @@
 # Controle de mudanças e documentação obrigatória
 
+Integração Android do ZIP em01/12/2026: fonte0.4.0+6, alertas por loja, cupons pessoais e diretório informativo; backend/dados/assinatura preservados. [Impacto, testes e entrega](./ANDROID-INTEGRACAO-ZIP-2026-12-01.md).
+
 ## 27/11/2026 — APK novo explicitamente solicitado
 
 Compilado0.3.2+5 de teste, commitb7a1c6e/run45970410330 aprovado;99testes e Gradle aprovados. Builddebug assinado localmente com a chave original; certificado/manifesto/ZIP/alinhamento conferidos.83.201.166bytes. Sem homologação em aparelho/produção. Gatilho pontual removido; auditorias sem APK automático. Resultados e SHA256 em APK-TESTE-0.3.2-2026-11-27.md. Sem mudanças em banco/backend/credenciais.

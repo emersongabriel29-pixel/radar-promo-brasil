@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'screens/preferences.dart';
 import 'screens/app_version.dart';
 import 'screens/stores_coupons.dart';
+import 'screens/integrations_screen.dart';
+import 'data/marketplace_catalog.dart';
 
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +29,26 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppThemePreference.load();
   runApp(const RadarPromoApp());
+}
+
+String formatRelativeOfferTime(DateTime? createdAt, {DateTime? now}) {
+  if (createdAt == null) return '';
+  final local = createdAt.toLocal();
+  final diff = (now ?? DateTime.now()).difference(local);
+  if (diff.isNegative || diff.inMinutes < 1) return 'agora';
+  if (diff.inMinutes < 60) return 'há ${diff.inMinutes} min';
+  if (diff.inHours < 24) return 'há ${diff.inHours} h';
+  if (diff.inDays < 7) return 'há ${diff.inDays} d';
+  return DateFormat('dd/MM/yyyy').format(local);
+}
+
+double? parseBrazilianPrice(String raw) {
+  final value = raw.trim().replaceFirst(RegExp(r'^R\$\s*'), '');
+  if (!RegExp(r'^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$').hasMatch(value)) {
+    return null;
+  }
+  final parsed = double.tryParse(value.replaceAll('.', '').replaceAll(',', '.'));
+  return parsed != null && parsed.isFinite && parsed > 0 ? parsed : null;
 }
 
 class RadarPromoApp extends StatelessWidget {
@@ -71,6 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String storeFilter = '';
   List<Offer> offers = [];
   Set<String> favorites = {};
+  Set<String> matchedOfferIds = {};
   Map<String, Offer> savedOffers = {};
   List<String> unreadableSavedOffers = [];
   final Set<String> knownCategories = {};
@@ -239,6 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
             offers.take(60).map((offer) => jsonEncode(offer.toJson())).toList());
       }
       await _persistFavorites();
+      await _refreshAlertMatches();
       if (mounted) {
         final alerts = await PriceAlerts.check(offers);
         if (mounted && alerts.isNotEmpty) {
@@ -281,6 +305,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         error = e.toString().replaceFirst('Exception: ', '');
       });
+      await _refreshAlertMatches();
     }
   }
 
@@ -313,6 +338,58 @@ class _HomeScreenState extends State<HomeScreen> {
     _load();
   }
 
+  Future<void> _refreshAlertMatches() async {
+    final ids = await PriceAlerts.matchingOfferIds(offers);
+    if (!mounted) return;
+    setState(() => matchedOfferIds = ids);
+  }
+
+  void _openIntegrations() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => IntegrationsScreen(
+          onSelectStore: (storeQuery) {
+            setState(() {
+              search.text = storeQuery;
+              category = '';
+              storeFilter = '';
+              tab = 0;
+            });
+            _load();
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _copyOfferCoupon(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Cupom $code copiado. Confira a validade na loja.')),
+    );
+  }
+
+  Future<void> _openQuickAlertDialog(Offer offer) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _QuickPriceAlertDialog(offer: offer),
+    );
+    if (saved == true && mounted) {
+      await _refreshAlertMatches();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Alerta salvo neste aparelho.'),
+          action: SnackBarAction(
+            label: 'Ver buscas',
+            onPressed: () => setState(() => tab = 3),
+          ),
+        ),
+      );
+    }
+  }
+
   void _openOffer(Offer offer) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -321,6 +398,7 @@ class _HomeScreenState extends State<HomeScreen> {
           community: widget.community,
           isFavorite: favorites.contains(offer.id),
           onFavorite: () => _toggleFavorite(offer),
+          onCreateAlert: () => _openQuickAlertDialog(offer),
         ),
       ),
     );
@@ -349,17 +427,17 @@ class _HomeScreenState extends State<HomeScreen> {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: RadarPalette.ink,
-                borderRadius: BorderRadius.circular(12),
+                color: RadarPalette.heroDeep,
+                borderRadius: BorderRadius.circular(11),
               ),
               child: const Icon(
                 Icons.radar_rounded,
-                color: RadarPalette.accent,
+                color: RadarPalette.sky,
                 size: 23,
               ),
             ),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -371,18 +449,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 1.1,
+                    letterSpacing: 1.0,
                   ),
                 ),
                 Text(
-                  'OFERTAS',
+                  'BRASIL · OFERTAS',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 2.8,
-                    ),
+                    letterSpacing: 1.8,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
               ],
             ),
@@ -398,6 +477,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoresCouponsScreen(
                   offers: offers, onOpen: _openOffer,
                 )));
+              } else if (section == 'integrations') {
+                _openIntegrations();
               } else {
                 openCommunity(context, widget.community, section);
               }
@@ -407,6 +488,7 @@ class _HomeScreenState extends State<HomeScreen> {
               PopupMenuItem(value: 'account', child: Text('Minha conta (site seguro)')),
               PopupMenuItem(value: 'inbox', child: Text('Avisos da conta (site)')),
               PopupMenuItem(value: 'coupons', child: Text('Cupons e lojas')),
+              PopupMenuItem(value: 'integrations', child: Text('Marketplaces e integrações')),
               PopupMenuItem(value: 'submit', child: Text('Enviar oferta para análise')),
             ],
           ),
@@ -482,64 +564,19 @@ class _HomeScreenState extends State<HomeScreen> {
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: RadarPalette.ink,
-                      borderRadius: BorderRadius.circular(22),
-                      gradient: const LinearGradient(
-                        colors: [RadarPalette.ink, RadarPalette.brandShade],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Preço bom. Compra consciente.',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 19,
-                                  height: 1.15,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              const SizedBox(height: 7),
-                              Text(
-                                'Encontre ofertas e confira as condições na loja.',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: .75),
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.radar,
-                          color: RadarPalette.accent,
-                          size: 48,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
                   Text(
                     heading,
                     style: const TextStyle(
-                      fontSize: 22,
+                      fontSize: 19,
                       fontWeight: FontWeight.w900,
-                      ),
+                      letterSpacing: -0.2,
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   if (tab == 2) ...[
                     Card(
                       child: ListTile(
@@ -638,6 +675,81 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 10),
+                    const Text('Sugestões de busca', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final term in defaultTrendingSearches)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 7),
+                              child: ActionChip(
+                                label: Text(term),
+                                onPressed: () {
+                                  search.text = term;
+                                  _load();
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text('Buscar por loja', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final store in featuredStores)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: Material(
+                                color: store.bgColor,
+                                borderRadius: BorderRadius.circular(12),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () {
+                                    search.text = store.queryTerm;
+                                    _load();
+                                  },
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(minHeight: 48),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Text(
+                                            store.name,
+                                            style: TextStyle(
+                                              color: store.textColor,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          Text(
+                                            store.modeLabel,
+                                            style: TextStyle(
+                                              color: store.textColor.withValues(alpha: 0.85),
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 10),
                   ],
                   if (tab == 0 && offers.isNotEmpty) ...[
@@ -746,7 +858,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   return OfferCard(
                     offer: offer,
                     favorite: favorites.contains(offer.id),
+                    matchesAlert: matchedOfferIds.contains(offer.id),
                     onFavorite: () => _toggleFavorite(offer),
+                    onCreateAlert: () => _openQuickAlertDialog(offer),
+                    onCopyCoupon: offer.couponCode.isNotEmpty
+                        ? () => _copyOfferCoupon(offer.couponCode)
+                        : null,
                     onTap: () => _openOffer(offer),
                   );
                 }, childCount: list.length + (tab != 2 && hasMore ? 1 : 0)),
@@ -755,6 +872,111 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
+  }
+
+  IconData _categoryIcon(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('alimento') || lower.contains('bebida')) {
+      return Icons.restaurant_rounded;
+    }
+    if (lower.contains('auto') || lower.contains('moto')) {
+      return Icons.directions_car_rounded;
+    }
+    if (lower.contains('bebê') || lower.contains('bebe') || lower.contains('criança')) {
+      return Icons.child_care_rounded;
+    }
+    if (lower.contains('casa') || lower.contains('lar')) {
+      return Icons.home_rounded;
+    }
+    if (lower.contains('esporte') || lower.contains('lazer')) {
+      return Icons.fitness_center_rounded;
+    }
+    if (lower.contains('game')) {
+      return Icons.sports_esports_rounded;
+    }
+    if (lower.contains('moda') || lower.contains('beleza')) {
+      return Icons.checkroom_rounded;
+    }
+    if (lower.contains('pet')) {
+      return Icons.pets_rounded;
+    }
+    if (lower.contains('importado')) {
+      return Icons.public_rounded;
+    }
+    if (lower.contains('tecnologia')) {
+      return Icons.devices_rounded;
+    }
+    return Icons.category_outlined;
+  }
+
+  Color _categoryBgColor(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('alimento') || lower.contains('bebida')) {
+      return const Color(0xFFFFFBEB);
+    }
+    if (lower.contains('auto') || lower.contains('moto')) {
+      return const Color(0xFFF1F5F9);
+    }
+    if (lower.contains('bebê') || lower.contains('bebe') || lower.contains('criança')) {
+      return const Color(0xFFF0F9FF);
+    }
+    if (lower.contains('casa') || lower.contains('lar')) {
+      return const Color(0xFFF0FDFA);
+    }
+    if (lower.contains('esporte') || lower.contains('lazer')) {
+      return const Color(0xFFECFDF5);
+    }
+    if (lower.contains('game')) {
+      return const Color(0xFFF5F3FF);
+    }
+    if (lower.contains('moda') || lower.contains('beleza')) {
+      return const Color(0xFFFFF1F2);
+    }
+    if (lower.contains('pet')) {
+      return const Color(0xFFFFF7ED);
+    }
+    if (lower.contains('importado')) {
+      return const Color(0xFFECFEFF);
+    }
+    if (lower.contains('tecnologia')) {
+      return const Color(0xFFE6F0FF);
+    }
+    return RadarPalette.categoryTint;
+  }
+
+  Color _categoryIconColor(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('alimento') || lower.contains('bebida')) {
+      return const Color(0xFFD97706);
+    }
+    if (lower.contains('auto') || lower.contains('moto')) {
+      return const Color(0xFF334155);
+    }
+    if (lower.contains('bebê') || lower.contains('bebe') || lower.contains('criança')) {
+      return const Color(0xFF0284C7);
+    }
+    if (lower.contains('casa') || lower.contains('lar')) {
+      return const Color(0xFF0D9488);
+    }
+    if (lower.contains('esporte') || lower.contains('lazer')) {
+      return const Color(0xFF059669);
+    }
+    if (lower.contains('game')) {
+      return const Color(0xFF7C3AED);
+    }
+    if (lower.contains('moda') || lower.contains('beleza')) {
+      return const Color(0xFFE11D48);
+    }
+    if (lower.contains('pet')) {
+      return const Color(0xFFEA580C);
+    }
+    if (lower.contains('importado')) {
+      return const Color(0xFF0891B2);
+    }
+    if (lower.contains('tecnologia')) {
+      return const Color(0xFF1769E0);
+    }
+    return RadarPalette.brandShade;
   }
 
   Widget _categories() {
@@ -786,9 +1008,9 @@ class _HomeScreenState extends State<HomeScreen> {
         ...categories.map(
           (c) => Card(
             child: ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: RadarPalette.categoryTint,
-                child: Icon(Icons.category_outlined, color: RadarPalette.brandShade),
+              leading: CircleAvatar(
+                backgroundColor: _categoryBgColor(c),
+                child: Icon(_categoryIcon(c), color: _categoryIconColor(c)),
               ),
               title: Text(
                 c,
@@ -887,6 +1109,13 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       ListTile(
+        leading: const Icon(Icons.hub_outlined),
+        title: const Text('Marketplaces e integrações'),
+        subtitle: const Text('Referências do projeto; conexão não validada no app'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _openIntegrations,
+      ),
+      ListTile(
         leading: const Icon(Icons.settings_outlined),
         title: const Text('Preferências e dados locais'),
         trailing: const Icon(Icons.chevron_right),
@@ -895,6 +1124,7 @@ class _HomeScreenState extends State<HomeScreen> {
             context,
           ).push(MaterialPageRoute(builder: (_) => const PreferencesScreen()));
           await _loadFavorites();
+          await _refreshAlertMatches();
         },
       ),
       ListTile(
@@ -976,15 +1206,25 @@ class OfferCard extends StatelessWidget {
     required this.favorite,
     required this.onFavorite,
     required this.onTap,
+    this.matchesAlert = false,
+    this.onCreateAlert,
+    this.onCopyCoupon,
   });
   final Offer offer;
   final bool favorite;
   final VoidCallback onFavorite;
   final VoidCallback onTap;
+  final bool matchesAlert;
+  final VoidCallback? onCreateAlert;
+  final VoidCallback? onCopyCoupon;
 
   @override
   Widget build(BuildContext context) {
     final money = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
+    final relativeTime = formatRelativeOfferTime(offer.createdAt);
+    final sourceLine = relativeTime.isEmpty
+        ? offer.source
+        : (offer.source.isEmpty ? relativeTime : '${offer.source} · $relativeTime');
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -992,119 +1232,254 @@ class OfferCard extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: MediaQuery.sizeOf(context).width < 360 ? 84 : 112,
-                height: 118,
-                child: OfferImage(offer: offer),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        if (offer.hasPrice && offer.savingsPercent > 0)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: RadarPalette.savingTint,
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                            child: Text(
-                              '-${offer.savingsPercent}%',
-                              style: const TextStyle(
-                                color: RadarPalette.savingInk,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        const Spacer(),
-                        IconButton(
-                          onPressed: onFavorite,
-                          tooltip: favorite ? 'Remover dos favoritos' : 'Salvar oferta',
-                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                          icon: Icon(
-                            favorite ? Icons.bookmark : Icons.bookmark_border,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      offer.title,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        height: 1.25,
+              if (matchesAlert) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: RadarPalette.savingTint,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.notifications_active_rounded,
+                        size: 16,
+                        color: RadarPalette.savingInk,
                       ),
-                    ),
-                    if (offer.couponCode.isNotEmpty) ...[
-                      const SizedBox(height: 7),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: RadarPalette.savingTint,
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.confirmation_number_outlined, size: 13, color: RadarPalette.savingInk),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                'Cupom ${offer.couponCode}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: RadarPalette.savingInk),
-                              ),
-                            ),
-                          ],
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Corresponde ao seu alerta de preço salvo',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: RadarPalette.savingInk,
+                          ),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 7),
-                    Text(
-                      offer.hasPrice ? money.format(offer.currentPrice) : 'Preço indisponível',
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w900,
-                        ),
-                    ),
-                    if (offer.savingsAmount > 0)
-                      Text('Economize ${money.format(offer.savingsAmount)}',
-                        style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
-                    if (offer.hasPrice && offer.originalPrice > offer.currentPrice)
-                      Text(
-                        money.format(offer.originalPrice),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          decoration: TextDecoration.lineThrough,
-                        ),
-                      ),
-                    const SizedBox(height: 5),
-                    Text(
-                      offer.source,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        ),
-                    ),
-                  ],
+                  ),
                 ),
+              ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: MediaQuery.sizeOf(context).width < 360 ? 84 : 112,
+                    height: 118,
+                    child: OfferImage(offer: offer),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
+                              if (offer.hasPrice && offer.savingsPercent > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: RadarPalette.savingTint,
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
+                                  child: Text(
+                                    '-${offer.savingsPercent}%',
+                                    style: const TextStyle(
+                                      color: RadarPalette.savingInk,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                )
+                              else
+                                const SizedBox.shrink(),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (onCreateAlert != null)
+                                    IconButton(
+                                      onPressed: onCreateAlert,
+                                      tooltip: 'Criar alerta de preço',
+                                      constraints: const BoxConstraints(
+                                        minWidth: 48,
+                                        minHeight: 48,
+                                      ),
+                                      icon: Icon(
+                                        Icons.notifications_active_outlined,
+                                        color: Theme.of(context).colorScheme.primary,
+                                      ),
+                                    ),
+                                  IconButton(
+                                    onPressed: onFavorite,
+                                    tooltip: favorite ? 'Remover dos favoritos' : 'Salvar oferta',
+                                    constraints: const BoxConstraints(
+                                      minWidth: 48,
+                                      minHeight: 48,
+                                    ),
+                                    icon: Icon(
+                                      favorite ? Icons.bookmark : Icons.bookmark_border,
+                                      color: Theme.of(context).colorScheme.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          offer.title,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            height: 1.25,
+                          ),
+                        ),
+                        if (offer.couponCode.isNotEmpty) ...[
+                          const SizedBox(height: 7),
+                          if (onCopyCoupon != null)
+                            Semantics(
+                              button: true,
+                              label: 'Copiar cupom ${offer.couponCode}',
+                              child: Material(
+                                color: RadarPalette.savingTint,
+                                borderRadius: BorderRadius.circular(7),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(7),
+                                  onTap: onCopyCoupon,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 48,
+                                      minHeight: 48,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 6,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.confirmation_number_outlined,
+                                            size: 14,
+                                            color: RadarPalette.savingInk,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              'Cupom ${offer.couponCode}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w800,
+                                                color: RadarPalette.savingInk,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const Icon(
+                                            Icons.copy_rounded,
+                                            size: 13,
+                                            color: RadarPalette.savingInk,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: RadarPalette.savingTint,
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.confirmation_number_outlined,
+                                    size: 13,
+                                    color: RadarPalette.savingInk,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      'Cupom ${offer.couponCode}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: RadarPalette.savingInk,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                        const SizedBox(height: 7),
+                        Text(
+                          offer.hasPrice ? money.format(offer.currentPrice) : 'Preço indisponível',
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        if (offer.savingsAmount > 0)
+                          Text(
+                            'Economize ${money.format(offer.savingsAmount)}',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        if (offer.hasPrice && offer.originalPrice > offer.currentPrice)
+                          Text(
+                            money.format(offer.originalPrice),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: Theme.of(context).colorScheme.onSurface,
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                        const SizedBox(height: 5),
+                        Text(
+                          sourceLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -1124,12 +1499,14 @@ class OfferDetailScreen extends StatefulWidget {
     required this.onFavorite,
     this.community = const CommunityLinks(),
     this.offerOpener,
+    this.onCreateAlert,
   });
   final Offer offer;
   final bool isFavorite;
   final VoidCallback onFavorite;
   final CommunityLinks community;
   final OfferOpener? offerOpener;
+  final VoidCallback? onCreateAlert;
 
   @override
   State<OfferDetailScreen> createState() => _OfferDetailScreenState();
@@ -1265,6 +1642,12 @@ class _OfferDetailScreenState extends State<OfferDetailScreen> {
               if (mounted) _message('Link copiado para compartilhar.');
             },
           ),
+          if (widget.onCreateAlert != null)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.notifications_active_outlined),
+              label: const Text('Criar alerta de preço'),
+              onPressed: widget.onCreateAlert,
+            ),
           OutlinedButton.icon(
             icon: const Icon(Icons.cloud_upload_outlined),
             label: const Text('Salvar ou remover dos favoritos da conta'),
@@ -1338,5 +1721,199 @@ Future<void> openCommunity(
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
       content: Text('Não foi possível abrir sua conta. Verifique o navegador e tente novamente.'),
     ));
+  }
+}
+
+class _QuickPriceAlertDialog extends StatefulWidget {
+  const _QuickPriceAlertDialog({required this.offer});
+
+  final Offer offer;
+
+  @override
+  State<_QuickPriceAlertDialog> createState() => _QuickPriceAlertDialogState();
+}
+
+class _QuickPriceAlertDialogState extends State<_QuickPriceAlertDialog> {
+  late final TextEditingController _termController;
+  late final TextEditingController _priceController;
+  late String _selectedStore;
+  String? _validationError;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final rawTitle = widget.offer.title.trim();
+    _termController = TextEditingController(
+      text: rawTitle.length > 60 ? rawTitle.substring(0, 60).trim() : rawTitle,
+    );
+    _priceController = TextEditingController(
+      text: widget.offer.hasPrice
+          ? (widget.offer.currentPrice * 0.9).toStringAsFixed(2).replaceAll('.', ',')
+          : '',
+    );
+    final normalizedSource = widget.offer.source.trim().toLowerCase();
+    _selectedStore = allDirectoryStores.firstWhere(
+      (store) =>
+          normalizedSource.isNotEmpty &&
+          (store.toLowerCase() == normalizedSource ||
+              normalizedSource.contains(store.toLowerCase())),
+      orElse: () => '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _termController.dispose();
+    _priceController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final term = _termController.text.trim();
+    if (term.isEmpty) {
+      setState(() => _validationError = 'Informe o produto ou termo desejado.');
+      return;
+    }
+    final rawPrice = _priceController.text.trim();
+    double? maxPrice;
+    if (rawPrice.isNotEmpty) {
+      maxPrice = parseBrazilianPrice(rawPrice);
+      if (maxPrice == null || maxPrice > 1000000) {
+        setState(() => _validationError = 'Informe um preço válido até R\$ 1.000.000,00 (ex.: 1.299,90).');
+        return;
+      }
+    }
+
+    if (maxPrice == null) {
+      setState(() => _validationError = 'Informe o preço máximo para ativar o alerta.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _validationError = null;
+    });
+
+    try {
+    final prefs = await SharedPreferences.getInstance();
+    final searches = prefs.getStringList('saved_searches') ?? <String>[];
+    if (!searches.contains(term)) {
+      searches.insert(0, term);
+      await prefs.setStringList('saved_searches', searches);
+    }
+
+    {
+      Map<String, dynamic> limits;
+      try {
+        final decoded = jsonDecode(prefs.getString('saved_search_target_prices') ?? '{}');
+        limits = decoded is Map<String, dynamic> ? decoded : {};
+      } catch (_) {
+        limits = {};
+      }
+      if (maxPrice == null) { limits.remove(term); } else { limits[term] = maxPrice; }
+      await prefs.setString('saved_search_target_prices', jsonEncode(limits));
+    }
+
+    Map<String, dynamic> stores;
+    try {
+      final decoded = jsonDecode(prefs.getString('saved_search_stores') ?? '{}');
+      stores = decoded is Map<String, dynamic> ? decoded : {};
+    } catch (_) {
+      stores = {};
+    }
+    if (_selectedStore.isNotEmpty) {
+      stores[term] = _selectedStore;
+    } else {
+      stores.remove(term);
+    }
+    await prefs.setString('saved_search_stores', jsonEncode(stores));
+
+    final muted = prefs.getStringList('saved_search_muted') ?? <String>[];
+    await prefs.setStringList('saved_search_muted', muted.where((value) => value != term).toList());
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) setState(() {
+        _saving = false;
+        _validationError = 'Não foi possível salvar. Tente novamente.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Criar alerta de preço'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'O alerta é verificado localmente sempre que você abrir ou atualizar o aplicativo.',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _termController,
+              maxLength: 120,
+              decoration: const InputDecoration(
+                labelText: 'Produto ou palavra-chave',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _priceController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Preço máximo desejado (R\$)',
+                hintText: 'Ex.: 499,90',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedStore,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Loja preferida (opcional)',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('Qualquer loja')),
+                ...allDirectoryStores.map(
+                  (store) => DropdownMenuItem(
+                    value: store,
+                    child: Text(store, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ],
+              onChanged: (value) => setState(() => _selectedStore = value ?? ''),
+            ),
+            if (_validationError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _validationError!,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Salvando...' : 'Salvar alerta'),
+        ),
+      ],
+    );
   }
 }

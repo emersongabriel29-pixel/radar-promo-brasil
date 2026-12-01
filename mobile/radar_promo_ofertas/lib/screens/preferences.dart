@@ -8,6 +8,8 @@ import '../design/radar_theme.dart';
 import '../models/offer.dart';
 import '../services/local_price_matches.dart';
 
+import '../data/marketplace_catalog.dart';
+
 class SavedSearchesScreen extends StatefulWidget {
   const SavedSearchesScreen({super.key, required this.onSearch, this.loadedOffers = const []});
   final ValueChanged<String> onSearch;
@@ -20,6 +22,7 @@ class _SavedSearchesScreenState extends State<SavedSearchesScreen> {
   final input = TextEditingController();
   List<String> searches = [];
   Map<String, double> targetPrices = {};
+  Map<String, String> preferredStores = {};
   Set<String> mutedSearches = {};
   bool ready = false;
 
@@ -46,10 +49,26 @@ class _SavedSearchesScreenState extends State<SavedSearchesScreen> {
         }
       } catch (_) { /* Invalid local preference is ignored. */ }
     }
+    final storedStores = prefs.getString('saved_search_stores');
+    final stores = <String, String>{};
+    if (storedStores != null) {
+      try {
+        final decoded = jsonDecode(storedStores);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final value = entry.value;
+            if (entry.key is String && value is String && value.trim().isNotEmpty) {
+              stores[entry.key as String] = value.trim();
+            }
+          }
+        }
+      } catch (_) { /* Invalid local preference is ignored. */ }
+    }
     if (mounted) {
       setState(() {
         searches = prefs.getStringList('saved_searches') ?? [];
         targetPrices = prices;
+        preferredStores = stores;
         mutedSearches = (prefs.getStringList('saved_search_muted') ?? []).toSet();
         ready = true;
       });
@@ -139,6 +158,57 @@ class _SavedSearchesScreenState extends State<SavedSearchesScreen> {
     if (mounted) setState(() => targetPrices = next);
   }
 
+  Future<void> _editStore(String term) async {
+    var selected = preferredStores[term] ?? '';
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          scrollable: true,
+          title: Text('Loja preferida: $term'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Restrinja o alerta local a uma loja específica ou acompanhe todas.'),
+              const SizedBox(height: 12),
+              DropdownButton<String>(
+                isExpanded: true,
+                value: allDirectoryStores.contains(selected) ? selected : '',
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('Todas as lojas')),
+                  for (final store in allDirectoryStores)
+                    DropdownMenuItem(value: store, child: Text(store)),
+                ],
+                onChanged: (value) => setDialogState(() => selected = value ?? ''),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, selected),
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    final next = Map<String, String>.from(preferredStores);
+    if (chosen.isEmpty) {
+      next.remove(term);
+    } else {
+      next[term] = chosen;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('saved_search_stores', jsonEncode(next));
+    if (mounted) setState(() => preferredStores = next);
+  }
+
   Future<void> _toggleMute(String term) async {
     final next = Set<String>.from(mutedSearches);
     if (!next.add(term)) next.remove(term);
@@ -150,12 +220,21 @@ class _SavedSearchesScreenState extends State<SavedSearchesScreen> {
   Future<void> _remove(String term) async {
     final next = searches.where((s) => s != term).toList();
     final prices = Map<String, double>.from(targetPrices)..remove(term);
+    final stores = Map<String, String>.from(preferredStores)..remove(term);
     final muted = Set<String>.from(mutedSearches)..remove(term);
     // Dismissible must leave the widget tree synchronously after dismissal.
-    if (mounted) setState(() { searches = next; targetPrices = prices; mutedSearches = muted; });
+    if (mounted) {
+      setState(() {
+        searches = next;
+        targetPrices = prices;
+        preferredStores = stores;
+        mutedSearches = muted;
+      });
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList('saved_searches', next);
     await prefs.setString('saved_search_target_prices', jsonEncode(prices));
+    await prefs.setString('saved_search_stores', jsonEncode(stores));
     await prefs.setStringList('saved_search_muted', muted.toList());
   }
 
@@ -209,19 +288,22 @@ class _SavedSearchesScreenState extends State<SavedSearchesScreen> {
             leading: const Icon(Icons.search),
             title: Text(term),
             subtitle: Text('${mutedSearches.contains(term) ? 'Pausada localmente · ' : ''}'
+                '${preferredStores.containsKey(term) ? 'Loja: ${preferredStores[term]} · ' : ''}'
                 '${targetPrices.containsKey(term) ? 'Preço desejado: R\$ ${targetPrices[term]!.toStringAsFixed(2).replaceAll('.', ',')}' : 'Sem preço máximo'}'
-                '${!mutedSearches.contains(term) && targetPrices.containsKey(term) ? ' · ${LocalPriceMatches.find(widget.loadedOffers, query: term, maximumPrice: targetPrices[term]!).length} correspondência(s) nas ofertas carregadas' : ''}'),
+                '${!mutedSearches.contains(term) && targetPrices.containsKey(term) ? ' · ${LocalPriceMatches.find(widget.loadedOffers, query: term, maximumPrice: targetPrices[term]!, store: preferredStores[term] ?? '').length} correspondência(s) nas ofertas carregadas' : ''}'),
             onTap: () => widget.onSearch(term),
             onLongPress: () => _editTarget(term),
             trailing: PopupMenuButton<String>(
               tooltip: 'Opções da busca',
               onSelected: (action) {
                 if (action == 'price') _editTarget(term);
+                if (action == 'store') _editStore(term);
                 if (action == 'mute') _toggleMute(term);
                 if (action == 'remove') _remove(term);
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'price', child: Text('Definir preço desejado')),
+                const PopupMenuItem(value: 'store', child: Text('Filtrar loja da busca')),
                 PopupMenuItem(value: 'mute', child: Text(mutedSearches.contains(term) ? 'Reativar busca' : 'Pausar busca')),
                 const PopupMenuItem(value: 'remove', child: Text('Excluir busca')),
               ],
@@ -274,7 +356,17 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     if (confirm != true || !mounted) return;
     setState(() => working = true);
     final prefs = await SharedPreferences.getInstance();
-    for (final key in ['favorites', 'saved_offers', 'saved_searches', 'saved_search_target_prices', 'saved_search_muted', 'price_alert_seen_v1', 'last_real_offers_v1']) {
+    for (final key in [
+      'favorites',
+      'saved_offers',
+      'saved_searches',
+      'saved_search_target_prices',
+      'saved_search_stores',
+      'saved_search_muted',
+      'saved_coupons_v1',
+      'price_alert_seen_v1',
+      'last_real_offers_v1',
+    ]) {
       await prefs.remove(key);
     }
     if (!mounted) return;

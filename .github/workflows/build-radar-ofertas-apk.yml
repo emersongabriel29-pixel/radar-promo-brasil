@@ -61,12 +61,14 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PYCONFIG'
-          import os
+          import os, re
           from pathlib import Path
+          version = re.search(r'^version:\s*(\S+)\+(\d+)', Path('pubspec.yaml').read_text(), re.M)
+          assert version
           Path('android/local.properties').write_text(
               'flutter.sdk=' + os.environ['FLUTTER_ROOT'] + '\n' +
               'sdk.dir=' + os.environ['ANDROID_HOME'] + '\n' +
-              'flutter.versionName=0.3.2\nflutter.versionCode=5\n')
+              'flutter.versionName=' + version[1] + '\nflutter.versionCode=' + version[2] + '\n')
           PYCONFIG
           cd android
           if ! bash ./gradlew :app:tasks --all --console=plain > "$RUNNER_TEMP/radar-gradle-tasks.log" 2>&1; then

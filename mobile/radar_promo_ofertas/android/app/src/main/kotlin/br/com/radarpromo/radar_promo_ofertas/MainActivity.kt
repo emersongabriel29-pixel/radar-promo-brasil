@@ -7,7 +7,9 @@ import android.os.Build
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
 
@@ -89,15 +91,34 @@ class MainActivity : FlutterActivity() {
                                     manager.createNotificationChannel(NotificationChannel(
                                         channelId, "Alertas de preço", NotificationManager.IMPORTANCE_DEFAULT))
                                 }
+                                val notificationId = (title + body).hashCode()
+                                val openAppIntent = Intent(this, MainActivity::class.java).apply {
+                                    action = Intent.ACTION_MAIN
+                                    addCategory(Intent.CATEGORY_LAUNCHER)
+                                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                }
+                                val pendingFlags = if (Build.VERSION.SDK_INT >= 23) {
+                                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                                } else {
+                                    PendingIntent.FLAG_UPDATE_CURRENT
+                                }
+                                val contentIntent = PendingIntent.getActivity(
+                                    this,
+                                    notificationId,
+                                    openAppIntent,
+                                    pendingFlags
+                                )
                                 val builder = if (Build.VERSION.SDK_INT >= 26)
                                     Notification.Builder(this, channelId) else Notification.Builder(this)
                                 val notification = builder
                                     .setSmallIcon(R.drawable.radar_monochrome)
                                     .setContentTitle(title)
                                     .setContentText(body)
+                                    .setStyle(Notification.BigTextStyle().bigText(body))
+                                    .setContentIntent(contentIntent)
                                     .setAutoCancel(true)
                                     .build()
-                                manager.notify((title + body).hashCode(), notification)
+                                manager.notify(notificationId, notification)
                                 result.success(true)
                             } catch (_: Exception) {
                                 result.error("NOTIFICATION_FAILED", "Não foi possível exibir o alerta", null)

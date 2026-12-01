@@ -1,0 +1,26 @@
+# Integração do ZIP no Android — 01/12/2026
+
+## Origem, impacto e preservação
+
+Pedido: integrar radar-promo-ofertas-apk.zip ao aplicativo existente. Baseline GitHub dev 1333f1869dca736b9e6d05eafac38d488c806f73, main 1adc8791bd488c4f20a561ee9f10a852b6b257f3; PR221. Arquivos envolvidos comparados byte a byte por SHA Git com a árvore remota; cópia leve dos arquivos anteriores preservada antes da edição. Hatchable principal v674 e auxiliar v3 reconfirmados; não há fonte Flutter implantada nesses ambientes. GitHub dev é fonte de verdade do Android; backend remoto e Supabase permanecem suas fontes existentes. Não há sincronização bidirecional automática.
+
+O ZIP mistura portal React/Firebase e Flutter. Integração seletiva: somente mudanças Flutter compatíveis; root/backend/package.json/Firebase e workflows substitutos não importados. Sem migração, troca de banco, dependência nova, credencial ou identificador/assinatura. Reverter apenas os commits desta integração sobre a branch original; não restaurar banco nem apagar dados locais.
+
+## Mudanças
+
+- Identidade azul, layout mais compacto, categorias com ícones; todas as categorias reais preservadas. Removida exclusão de categorias do ZIP e categoria Games sintetizada.
+- Sugestões de busca rotuladas como sugestões, sem popularidade inventada. Diretório informativo de marketplaces sem alegar conexão ou API homologada e sem enviar credenciais.
+- Alertas rápidos locais por produto/preço/loja, destaques de correspondência, preço validado sem aceitar negativos ou texto arbitrário. Persistência anterior mantida e nenhuma busca descartada por limite de50.
+- Cupons pessoais locais, cópia, remoção explícita e identificação de validade não verificada. Dados não decodificáveis preservados. Sem cupons fictícios no feed.
+- Cards: ação de alerta/cópia, tempo relativo de publicação e preço anterior com contraste/tamanho preservados.
+- Android: PendingIntent das notificações abre o app; queries HTTPS/CustomTabs. Não implementa push com app encerrado.
+- Fonte0.4.0+6; script de verificação de APK do ZIP incluído como ferramenta, sem afirmar execução. Gradle release e pin de assinatura anteriores preservados; R8 adicional do ZIP não ativado sem homologação.
+- Workflow deriva versão do pubspec. Os99testes anteriores foram mantidos e novos testes de loja/alerta/parse/interface adicionados.
+
+## Validação
+
+Aguardando análise/testes reais no GitHub Actions. Não há Flutter local autorizado; não haverá tentativa de contornar esse bloqueio. Build solicitado será de teste enquanto faltarem homologação em aparelho, integração conta/comunidade e25auditorias completas. Nenhuma oferta/mensagem real será enviada. Sem deploy web.
+
+## Arquivos
+
+mobile/radar_promo_ofertas: lib/main.dart, lib/design/radar_theme.dart, lib/data/marketplace_catalog.dart, lib/screens/{preferences,stores_coupons,integrations_screen}.dart, lib/services/{local_price_matches,price_alerts}.dart, AndroidManifest.xml, MainActivity.kt, pubspec.yaml, .gitignore, scripts/verify_release_apk.py e test/integrations_and_store_alerts_test.dart; workflow Android e documentação. Nenhum arquivo existente removido.
