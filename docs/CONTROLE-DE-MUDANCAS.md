@@ -1,6 +1,6 @@
 # Controle de mudanças e documentação obrigatória
 
-Integração Android do ZIP em01/12/2026: fonte0.4.0+6, alertas por loja, cupons pessoais e diretório informativo; backend/dados/assinatura preservados. [Impacto, testes e entrega](./ANDROID-INTEGRACAO-ZIP-2026-12-01.md).
+Integração Android do ZIP em01/12/2026: APK0.4.0/code6 publicado e download público/checksum verificados;107Flutter/259Node/3e2e aprovados. Alertas por loja, cupons pessoais e diretório informativo; backend e assinatura mantidos. [Impacto, testes e entrega](./ANDROID-INTEGRACAO-ZIP-2026-12-01.md).
 
 ## 27/11/2026 — APK novo explicitamente solicitado
 
