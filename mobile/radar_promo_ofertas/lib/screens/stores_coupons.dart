@@ -138,7 +138,7 @@ class _StoresCouponsScreenState extends State<StoresCouponsScreen> {
           ),
           FilledButton(
             onPressed: () {
-              final cleanCode = code.trim().toUpperCase();
+              final cleanCode = code.trim();
               final cleanStore = store.trim();
               if (cleanCode.isEmpty || cleanStore.isEmpty) {
                 ScaffoldMessenger.of(dialogContext).showSnackBar(

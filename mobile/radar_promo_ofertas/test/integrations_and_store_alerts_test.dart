@@ -191,7 +191,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(page());
     await tester.pumpAndSettle();
-    expect(find.text('PESSOAL10 · Loja pessoal'), findsOneWidget);
+    expect(find.text('pessoal10 · Loja pessoal'), findsOneWidget);
     expect(find.textContaining('validade não verificada'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -54,3 +54,5 @@ Código final da integração: c8b32dfec3a639320a7240cdcd3ead69d6c979c2. Pub get
 ## Correção de versionCode na validação binária
 
 Candidato c8b32df compilou e passou107testes/recursos/Gradle; análise do APK detectou versionCode2006, incremento automático do split arm64 do Flutter. Não publicado. A assinatura original estava correta. Para não bloquear futuras atualizações universais com code7, android/gradle.properties passa force-version-code-ignoring-abi=true (opção documentada no próprio template existente). Novo build exige manifesto0.4.0/code6 antes de disponibilizar artefato. Mesma fonte Flutter e assinatura, sem mudanças de dados/backend. Reverter somente esta propriedade restaura a política anterior; nenhum pacote code2006 foi distribuído.
+
+Conferência de preservação dos novos cupons pessoais: removida conversão automática para maiúsculas recebida no ZIP. O código informado pelo usuário mantém capitalização exata, importante para cupons sensíveis a caixa. Teste de reinício/persistência agora exige o texto original digitado; nenhum cupom existente é reescrito.
