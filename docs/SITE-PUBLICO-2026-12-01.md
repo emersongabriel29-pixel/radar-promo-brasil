@@ -39,3 +39,7 @@ Integração de leitura testada localmente; lançamento público pendente. Hatch
 
 Rollback do site: reverter o commit desta integração, mantendo o commit de importação c43941b. Não há migração de banco ou alteração de segredo para reverter. Os commits definitivos são identificados no histórico dos dois repositórios.
 
+
+## Auditoria posterior
+
+O estado técnico atualizado está em [AUDITORIA-SITE-2026-12-01.md](./AUDITORIA-SITE-2026-12-01.md). As oito vulnerabilidades do registro anterior foram corrigidas; auditoria npm posterior com zero vulnerabilidades conhecidas. Verificações locais aprovadas não substituem os testes reais de domínio, provedores de login, preços e push. Sem deploy nesta tarefa.

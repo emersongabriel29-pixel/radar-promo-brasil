@@ -14,6 +14,8 @@ Continuidade27/11: fonte0.3.2+5, identidade de assinatura preservada e verificad
 
 ## Documentos vigentes
 
+- [Auditoria do site público: 25 áreas, correções e validação local — 01/12/2026](./AUDITORIA-SITE-2026-12-01.md)
+
 - [Site público externo: radar-promo-blog e integração de leitura](./SITE-PUBLICO-2026-12-01.md)
 
 - [APK de teste0.3.2+5 solicitado em27/11](./APK-TESTE-0.3.2-2026-11-27.md): APK novo gerado e assinado com identidade preservada; download e checksum no relatório. Versão de teste, sem homologação integral.

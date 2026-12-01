@@ -82,7 +82,7 @@ Capturas de widgets reais com fixtures rotuladas; não são aparelho, ofertas re
 
 ## GitHub, Hatchable e Supabase
 
-Main inicial1adc8791; durante a tarefa avançou para43faf0adc42e3f2ab05bf8018ff3b95863a23228, apenas com3arquivos documentais do site público. Essas diferenças foram comparadas e reconciliadas na dev com segundo parent, preservando ambas as tarefas. PR221 permaneceu aberto, sem merge do app na main. Somente o repositório de distribuição recebe o APK.
+Main inicial1adc8791; durante a tarefa avançou para43faf0adc42e3f2ab05bf8018ff3b95863a23228, apenas com3arquivos documentais do site público. Essas diferenças foram comparadas e reconciliadas na dev com segundo parent, preservando ambas as tarefas. Main avançou novamente para4fe2b8a25c60848e5e1b209dab690adc0b45ae12 com4arquivos documentais do site; reconciliados sem alterar código Android/backend. Essas25áreas do site não são as25auditorias do APK. PR221 permaneceu aberto, sem merge do app na main. Somente o repositório de distribuição recebe o APK.
 
 Hatchable principal v674 e auxiliar v3 reconfirmados; nenhum deploy. GET público /api/offers no principal ainda retornou429usage_limit (2,1h/2,0h). Não foi presumida recuperação por mudança de mês, contratado plano ou contornado limite. Supabase do app permanece runnmpzkomcdawwzuift, pela URL inalterada no cliente; nenhuma tabela/RLS/dado foi alterado. Backups de banco não foram revalidados nesta tarefa de integração; não se declara preservação integral de produção com base apenas em testes locais.
 
@@ -114,6 +114,8 @@ GitHub dev é fonte de verdade do Flutter. Relatório novo espelhado em lib/docu
 - `docs/evidence/android-zip-before-dark-feed.png` — adicionado.
 - `docs/evidence/android-zip-after-dark-feed.png` — adicionado.
 - `docs/evidence/android-zip-after-light-feed.png` — adicionado.
+
+- `docs/AUDITORIA-SITE-2026-12-01.md` — adicionado pela reconciliação documental da main.
 
 Nenhum arquivo existente removido. Dependências e pubspec.lock inalterados. A lista inclui reconciliação documental da main.
 
