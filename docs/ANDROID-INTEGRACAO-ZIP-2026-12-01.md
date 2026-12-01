@@ -28,3 +28,7 @@ mobile/radar_promo_ofertas: lib/main.dart, lib/design/radar_theme.dart, lib/data
 Primeira análise CI46651360477 identificou7avisos (const, comparação nula redundante e blocos if); corrigidos sem desabilitar regras. Testes Flutter não executados nessa tentativa. Backend: build aprovado e npm audit0vulnerabilidades; e2e inicialmente bloqueado por navegador ausente, repetição com Chromium instalado em andamento.
 
 Segunda tentativa2823293: analyze aprovado;105testes aprovados e2falhas. Mensagem de feed vazio deslocada pelas novas seções (corrigido exibindo sugestões somente com ofertas); teste do filtro horizontal buscava chip ainda não construído (filtros convertidos para Wrap acessível e teste com ensureVisible). Contraste das lojas ajustado antes da próxima verificação. Preservação de55buscas/favoritos e cupons não decodificáveis já passou nos testes novos.
+
+## Compilação pontual solicitada
+
+Após análise/testes/recursos/guard Gradle passarem no mesmo job, um único commit identificado habilita APK0.4.0+6 de teste arm64. Não usa a opção audits_validated nem altera o guard de produção. Assinatura original será aplicada localmente e conferida antes da entrega; credenciais não são enviadas ao CI. Nenhuma alegação de25auditorias homologadas, instalação ou produção. Gatilho será removido após entrega. split-per-abi com target único evita diretórios auxiliares de outras arquiteturas.
