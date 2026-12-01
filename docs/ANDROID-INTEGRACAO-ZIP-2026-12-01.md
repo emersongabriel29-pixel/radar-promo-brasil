@@ -40,3 +40,5 @@ Terceira tentativa71e68bd:106testes aprovados;1falha no teste novo do diretório
 Código integrado da725727879185fdc3a5e7dcc33498a34ea2ec2d: pub get, analyze e suíte Flutter aprovados no run46652486116; CI backend46652497593 aprovado. O job Android segue nas verificações Gradle e depois no build pontual. O gatilho pontual já foi removido da branch após o job ter obtido seu snapshot; este commit de limpeza não autoriza outro APK. Atualizações de resultado e links serão registradas após validação do binário.
 
 Hatchable reconfirmado v674/v3 sem deploy. GET público /api/offers no principal retornou429usage_limit em01/12 (2,1h/2,0h do plano); não foi presumida recuperação automática por mudança de mês. Limitação externa não foi ocultada nem alterado o plano. Backend, Supabase e dados não foram modificados.
+
+Durante a execução, main avançou para43faf0adc42e3f2ab05bf8018ff3b95863a23228 com documentação exclusiva do site público. Comparação confirmou somente3arquivos de documentação; reconciliados na dev preservando texto das duas tarefas e registrando main como segundo parent, sem merge de backend ou arquivos Android divergentes.
