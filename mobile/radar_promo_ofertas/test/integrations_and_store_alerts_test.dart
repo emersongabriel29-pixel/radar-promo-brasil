@@ -140,6 +140,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets('quick alert preserves more than fifty saved searches and existing favorites', (tester) async {
+    tester.view.physicalSize = const Size(360, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final saved = List.generate(55, (index) => 'busca $index');
     SharedPreferences.setMockInitialValues({'saved_searches': saved, 'favorites': ['old-favorite']});
     final api = OffersApi(client: MockClient((request) async => http.Response(jsonEncode(
@@ -150,7 +154,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byTooltip('Criar alerta de preço'), 250,
       scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
-    await tester.tap(find.byTooltip('Criar alerta de preço'));
+    await tester.drag(find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first, const Offset(0, -120));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Criar alerta de preço').hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Salvar alerta'));
     await tester.pumpAndSettle();
