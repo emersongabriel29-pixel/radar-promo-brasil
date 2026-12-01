@@ -50,3 +50,7 @@ Durante a execução, main avançou para43faf0adc42e3f2ab05bf8018ff3b95863a23228
 Revalidação ecd4794:106testes aprovados e1falha do teste novo de alerta, pois seu viewport padrão800x600 colocava o alvo sob a barra inferior. Teste ajustado para viewport móvel360x900 com rolagem real e hitTestable; asserções de persistência mantidas integralmente. Nenhum APK dessa tentativa reprovada foi compilado.
 
 Código final da integração: c8b32dfec3a639320a7240cdcd3ead69d6c979c2. Pub get/analyze/test aprovados no run46653871289; recurso/Gradle/build em andamento no snapshot desse commit. Gatilho pontual removido novamente após obtenção do snapshot, mantendo auditorias sem APK automático.
+
+## Correção de versionCode na validação binária
+
+Candidato c8b32df compilou e passou107testes/recursos/Gradle; análise do APK detectou versionCode2006, incremento automático do split arm64 do Flutter. Não publicado. A assinatura original estava correta. Para não bloquear futuras atualizações universais com code7, android/gradle.properties passa force-version-code-ignoring-abi=true (opção documentada no próprio template existente). Novo build exige manifesto0.4.0/code6 antes de disponibilizar artefato. Mesma fonte Flutter e assinatura, sem mudanças de dados/backend. Reverter somente esta propriedade restaura a política anterior; nenhum pacote code2006 foi distribuído.
