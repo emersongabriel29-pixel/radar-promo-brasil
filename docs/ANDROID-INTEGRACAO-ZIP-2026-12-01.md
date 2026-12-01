@@ -34,3 +34,9 @@ Segunda tentativa2823293: analyze aprovado;105testes aprovados e2falhas. Mensage
 Após análise/testes/recursos/guard Gradle passarem no mesmo job, um único commit identificado habilita APK0.4.0+6 de teste arm64. Não usa a opção audits_validated nem altera o guard de produção. Assinatura original será aplicada localmente e conferida antes da entrega; credenciais não são enviadas ao CI. Nenhuma alegação de25auditorias homologadas, instalação ou produção. Gatilho será removido após entrega. split-per-abi com target único evita diretórios auxiliares de outras arquiteturas.
 
 Terceira tentativa71e68bd:106testes aprovados;1falha no teste novo do diretório (clique fora da viewport). Simplificado o card informativo, removendo detalhes técnicos sem utilidade para o comprador; teste faz rolagem real e aguarda estabilização antes do toque. Nenhum teste/regra removido e nenhum APK gerado nas tentativas reprovadas.
+
+## Verificação em andamento da compilação final solicitada
+
+Código integrado da725727879185fdc3a5e7dcc33498a34ea2ec2d: pub get, analyze e suíte Flutter aprovados no run46652486116; CI backend46652497593 aprovado. O job Android segue nas verificações Gradle e depois no build pontual. O gatilho pontual já foi removido da branch após o job ter obtido seu snapshot; este commit de limpeza não autoriza outro APK. Atualizações de resultado e links serão registradas após validação do binário.
+
+Hatchable reconfirmado v674/v3 sem deploy. GET público /api/offers no principal retornou429usage_limit em01/12 (2,1h/2,0h do plano); não foi presumida recuperação automática por mudança de mês. Limitação externa não foi ocultada nem alterado o plano. Backend, Supabase e dados não foram modificados.
