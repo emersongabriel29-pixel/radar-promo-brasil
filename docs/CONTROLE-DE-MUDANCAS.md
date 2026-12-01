@@ -107,3 +107,8 @@ Toda alteração em regras de elegibilidade, classificação, descoberta, links,
 
 
 | 2026-11-24 | Adaptação visual do Radar Promo Ofertas inspirada no feed Pelando, sem copiar marca/código e mantendo ofertas exclusivamente pelas APIs do Radar | App Flutter, filtro de categorias da API, selo de cupom, CI Android, proxy `/api/offers` | CI geral do PR #216 aprovada: `npm run build`, `npm test`, `npm audit --audit-level=moderate` e `npm run test:e2e`; testes Flutter/build APK ainda não comprovados. Chamada diagnóstica ao proxy bloqueada por `429 usage_limit` antes do handler; sem GET 200 homologado | App commit `2410f24980a12bd30a96393335e2cc094d4b152d`; PR #216 mergeado em `c94b3600fd1ba76439bc12e229faff2cb9ff8989` | v674 (Radar Promo Brasil), v3 (Radar Promo Ofertas), sem deploy | Workflow de build atualizado na main; fonte Flutter permanece em branch isolada; APK e feed real pendentes; nenhuma credencial/dado/visibilidade alterados |
+
+
+## 01/12/2026 — site público externo
+
+Definido `radar-promo-blog` como interface para visitantes e preservado `radar-promo-brasil` como sistema administrativo. Integração GET somente leitura com o feed Supabase v3, cache/backoff e preservação de links/SubIDs testados no repositório do site. Ver [registro e pendências](./SITE-PUBLICO-2026-12-01.md). Sem mudança de código, tabelas, credenciais, filas ou cron do sistema principal. Hatchable v674 mantida; documentação espelhada como rascunho privado, sem deploy. Fonte de verdade do site: repositório radar-promo-blog. Fonte do feed: Edge Function Supabase existente. Rollback documental: reverter o commit desta entrada.
