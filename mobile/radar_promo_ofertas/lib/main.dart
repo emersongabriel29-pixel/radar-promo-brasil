@@ -442,7 +442,7 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'RADAR PROMO',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1810,7 +1810,7 @@ class _QuickPriceAlertDialogState extends State<_QuickPriceAlertDialog> {
       } catch (_) {
         limits = {};
       }
-      if (maxPrice == null) { limits.remove(term); } else { limits[term] = maxPrice; }
+      limits[term] = maxPrice;
       await prefs.setString('saved_search_target_prices', jsonEncode(limits));
     }
 
@@ -1833,10 +1833,12 @@ class _QuickPriceAlertDialogState extends State<_QuickPriceAlertDialog> {
     if (!mounted) return;
     Navigator.of(context).pop(true);
     } catch (_) {
-      if (mounted) setState(() {
-        _saving = false;
-        _validationError = 'Não foi possível salvar. Tente novamente.';
-      });
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _validationError = 'Não foi possível salvar. Tente novamente.';
+        });
+      }
     }
   }
 

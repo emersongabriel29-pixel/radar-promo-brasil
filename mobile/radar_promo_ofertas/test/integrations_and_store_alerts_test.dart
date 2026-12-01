@@ -1,4 +1,8 @@
 import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:radar_promo_ofertas/services/api.dart';
+import 'package:radar_promo_ofertas/screens/stores_coupons.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -125,6 +129,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Supabase Edge Function (Feed Público)'), findsOneWidget);
     expect(find.text('Amazon Brasil'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('quick alert preserves more than fifty saved searches and existing favorites', (tester) async {
+    final saved = List.generate(55, (index) => 'busca $index');
+    SharedPreferences.setMockInitialValues({'saved_searches': saved, 'favorites': ['old-favorite']});
+    final api = OffersApi(client: MockClient((request) async => http.Response(jsonEncode(
+      request.url.queryParameters['catalog'] == '1'
+        ? {'categories': ['Casa e Cozinha', 'Sex Shop', 'Tecnologia'], 'stores': ['Amazon'], 'hasMore': false}
+        : {'offers': [{'id':'quick', 'title':'SSD NVMe', 'source':'Amazon', 'currentPrice':300}], 'total':1, 'hasMore':false}), 200)));
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(api: api)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byTooltip('Criar alerta de preço'), 250,
+      scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+    await tester.tap(find.byTooltip('Criar alerta de preço'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar alerta'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('saved_searches'), containsAll(saved));
+    expect(prefs.getStringList('saved_searches')!.length, 56);
+    expect(prefs.getStringList('favorites'), contains('old-favorite'));
+    expect(jsonDecode(prefs.getString('saved_search_target_prices')!)['SSD NVMe'], 270);
+    expect(jsonDecode(prefs.getString('saved_search_stores')!)['SSD NVMe'], 'Amazon');
+    await tester.tap(find.text('Categorias'));
+    await tester.pumpAndSettle();
+    expect(find.text('Casa e Cozinha'), findsOneWidget);
+    expect(find.text('Sex Shop'), findsOneWidget);
+    expect(find.text('Games'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('personal coupon save preserves unreadable entries and survives screen restart', (tester) async {
+    const broken = '{recover-me';
+    SharedPreferences.setMockInitialValues({'saved_coupons_v1': [broken]});
+    Widget page() => MaterialApp(home: StoresCouponsScreen(offers: const [], onOpen: (_) {}));
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar cupom pessoal'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'pessoal10');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Loja pessoal');
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('saved_coupons_v1'), contains(broken));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    expect(find.text('PESSOAL10 · Loja pessoal'), findsOneWidget);
+    expect(find.textContaining('validade não verificada'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -167,9 +167,11 @@ class _StoresCouponsScreenState extends State<StoresCouponsScreen> {
       await _persistSavedCoupons(next);
       if (mounted) setState(() => savedCoupons = next);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar a alteração. Tente novamente.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar a alteração. Tente novamente.')),
+        );
+      }
     }
   }
 
@@ -179,9 +181,11 @@ class _StoresCouponsScreenState extends State<StoresCouponsScreen> {
       await _persistSavedCoupons(next);
       if (mounted) setState(() => savedCoupons = next);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar a alteração. Tente novamente.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar a alteração. Tente novamente.')),
+        );
+      }
     }
   }
 

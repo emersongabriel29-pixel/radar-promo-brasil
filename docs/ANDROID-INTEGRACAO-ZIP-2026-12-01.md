@@ -24,3 +24,5 @@ Aguardando análise/testes reais no GitHub Actions. Não há Flutter local autor
 ## Arquivos
 
 mobile/radar_promo_ofertas: lib/main.dart, lib/design/radar_theme.dart, lib/data/marketplace_catalog.dart, lib/screens/{preferences,stores_coupons,integrations_screen}.dart, lib/services/{local_price_matches,price_alerts}.dart, AndroidManifest.xml, MainActivity.kt, pubspec.yaml, .gitignore, scripts/verify_release_apk.py e test/integrations_and_store_alerts_test.dart; workflow Android e documentação. Nenhum arquivo existente removido.
+
+Primeira análise CI46651360477 identificou7avisos (const, comparação nula redundante e blocos if); corrigidos sem desabilitar regras. Testes Flutter não executados nessa tentativa. Backend: build aprovado e npm audit0vulnerabilidades; e2e inicialmente bloqueado por navegador ausente, repetição com Chromium instalado em andamento.
