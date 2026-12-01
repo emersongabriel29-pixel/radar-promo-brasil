@@ -8,6 +8,8 @@
 
 ## Documentos vigentes
 
+- [Auditoria do site público: 25 áreas, correções e validação local — 01/12/2026](./AUDITORIA-SITE-2026-12-01.md)
+
 - [Site público externo: radar-promo-blog e integração de leitura](./SITE-PUBLICO-2026-12-01.md)
 
 - [Regra Master e fluxos ponta a ponta](./REGRA-MASTER-E-FLUXOS-PONTA-A-PONTA.md)

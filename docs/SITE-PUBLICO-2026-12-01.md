@@ -38,3 +38,8 @@ Firebase Auth/Firestore existentes foram preservados. Login social, alertas pess
 Integração de leitura testada localmente; lançamento público pendente. Hatchable principal permanece na v674, com documentação desta tarefa espelhada como rascunho privado, sem deploy do painel. Alterações válidas do painel não foram substituídas. Os espelhos anteriores de INDICE.md e CONTROLE-DE-MUDANCAS.md divergem do GitHub; foram preservados, acrescentando somente as referências desta tarefa. O documento novo é espelhado integralmente. Não há sincronização bidirecional automática confirmada.
 
 Rollback do site: reverter o commit desta integração, mantendo o commit de importação c43941b. Não há migração de banco ou alteração de segredo para reverter. Os commits definitivos são identificados no histórico dos dois repositórios.
+
+
+## Auditoria posterior
+
+O estado técnico atualizado está em [AUDITORIA-SITE-2026-12-01.md](./AUDITORIA-SITE-2026-12-01.md). As oito vulnerabilidades do registro anterior foram corrigidas; auditoria npm posterior com zero vulnerabilidades conhecidas. Verificações locais aprovadas não substituem os testes reais de domínio, provedores de login, preços e push. Sem deploy nesta tarefa.

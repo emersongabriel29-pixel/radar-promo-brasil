@@ -112,3 +112,8 @@ Toda alteração em regras de elegibilidade, classificação, descoberta, links,
 ## 01/12/2026 — site público externo
 
 Definido `radar-promo-blog` como interface para visitantes e preservado `radar-promo-brasil` como sistema administrativo. Integração GET somente leitura com o feed Supabase v3, cache/backoff e preservação de links/SubIDs testados no repositório do site. Ver [registro e pendências](./SITE-PUBLICO-2026-12-01.md). Sem mudança de código, tabelas, credenciais, filas ou cron do sistema principal. Hatchable v674 mantida; documentação espelhada como rascunho privado, sem deploy. Fonte de verdade do site: repositório radar-promo-blog. Fonte do feed: Edge Function Supabase existente. Rollback documental: reverter o commit desta entrada.
+
+
+## 01/12/2026 — auditoria completa do site externo
+
+Revisadas 25 áreas de radar-promo-blog. Corrigidos OAuth, posse de inscrições push, durabilidade VAPID, privacidade de logs/cache, concorrência da busca, catálogo global, formulários, acessibilidade e dependências. Site: 20 testes de código/API, 18 testes Chromium, cinco testes Firestore no emulador; npm audit sem vulnerabilidades conhecidas. No sistema principal, apenas documentação foi alterada. Sem migração/segredo/deploy/worker/publicação real. Hatchable v674 mantida; relatório espelhado como rascunho privado; diferenças anteriores dos índices preservadas. Ver [evidências e limites de homologação](./AUDITORIA-SITE-2026-12-01.md). Baselines e recuperação estão no relatório; commit desta mudança identificável no histórico GitHub.
