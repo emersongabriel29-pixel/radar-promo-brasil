@@ -217,7 +217,7 @@ class _StoresCouponsScreenState extends State<StoresCouponsScreen> {
       padding: const EdgeInsets.all(14),
       children: [
         Text(
-          couponsOnly ? 'Cupons das ofertas carregadas' : 'Explore lojas e cupons das ofertas carregadas',
+          couponsOnly ? 'Cupons' : 'Lojas e cupons',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 8),
