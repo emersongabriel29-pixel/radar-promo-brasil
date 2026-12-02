@@ -50,7 +50,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Buscas salvas e alertas'));
     await tester.pumpAndSettle();
-    expect(find.text('Acompanhe o que procura'), findsOneWidget);
+    expect(find.text('Buscas e alertas'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Seu perfil'), findsOneWidget);

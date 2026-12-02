@@ -242,39 +242,17 @@ class _SavedSearchesScreenState extends State<SavedSearchesScreen> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(20),
     children: [
-      const Text(
-        'Acompanhe o que procura',
-        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-      ),
-      const SizedBox(height: 10),
-      const Text(
-        'Salve produtos ou lojas para consultar novamente. Toque em uma busca para atualizar os resultados.',
-      ),
-      const SizedBox(height: 18),
-      TextField(
-        controller: input,
-        maxLength: 120,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => _add(),
-        decoration: InputDecoration(
-          labelText: 'Produto ou loja',
-          border: const OutlineInputBorder(),
-          suffixIcon: IconButton(
-            tooltip: 'Salvar busca',
-            onPressed: ready ? _add : null,
-            icon: const Icon(Icons.add),
-          ),
-        ),
-      ),
+      const Text('Defina produtos ou lojas com preço desejado para destacar correspondências ao atualizar o feed.',style:TextStyle(fontSize:12,height:1.5)),
+      const SizedBox(height:16),
+      Row(children:[Expanded(child:TextField(controller:input,maxLength:120,textInputAction:TextInputAction.done,onSubmitted:(_)=>_add(),
+        decoration:InputDecoration(labelText:'Produto ou loja',floatingLabelBehavior:FloatingLabelBehavior.never,counterText:'',
+          border:OutlineInputBorder(borderRadius:BorderRadius.circular(28)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(28),borderSide:BorderSide(color:Theme.of(context).dividerColor))))),
+        const SizedBox(width:8),IconButton.filled(tooltip:'Salvar busca',constraints:const BoxConstraints(minWidth:48,minHeight:48),
+          style:IconButton.styleFrom(backgroundColor:RadarPalette.brand,foregroundColor:Colors.white),onPressed:ready?_add:null,icon:const Icon(Icons.add)),
+      ]),
       if (!ready) const Center(child: CircularProgressIndicator()),
       if (ready && searches.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 32),
-          child: Text(
-            'Suas buscas salvas aparecerão aqui.',
-            textAlign: TextAlign.center,
-          ),
-        ),
+        Card(margin:const EdgeInsets.symmetric(vertical:12),child:Container(width:double.infinity,constraints:const BoxConstraints(minHeight:130),alignment:Alignment.center,padding:const EdgeInsets.all(24),child:const Text('Suas buscas salvas aparecerão aqui.',textAlign:TextAlign.center,style:TextStyle(fontSize:12)))),
       ...searches.map(
         (term) => Dismissible(
           key: ValueKey(term),

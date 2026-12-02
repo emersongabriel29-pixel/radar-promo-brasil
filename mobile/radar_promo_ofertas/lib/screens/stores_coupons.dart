@@ -214,7 +214,7 @@ class _StoresCouponsScreenState extends State<StoresCouponsScreen> {
     }).toList();
 
     final content = ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       children: [
         Text(
           couponsOnly ? 'Cupons das ofertas carregadas' : 'Explore lojas e cupons das ofertas carregadas',
@@ -281,10 +281,7 @@ class _StoresCouponsScreenState extends State<StoresCouponsScreen> {
           const SizedBox(height: 12),
         ],
         if (stores.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 36),
-            child: Center(child: Text('Nenhuma loja encontrada nas ofertas carregadas.')),
-          ),
+          Card(child:Container(width:double.infinity,constraints:const BoxConstraints(minHeight:200),alignment:Alignment.center,padding:const EdgeInsets.all(28),child:const Text('Nenhuma loja encontrada nas ofertas carregadas.',textAlign:TextAlign.center,style:TextStyle(fontSize:14,fontWeight:FontWeight.w700)))),
         for (final store in stores)
           Card(
             child: ExpansionTile(

@@ -768,12 +768,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _categories() {
     final categories = availableCategories;
     return ListView(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       children: [
         const Text(
           'Explore por categoria',
           style: TextStyle(
-            fontSize: 23,
+            fontSize: 20,
             fontWeight: FontWeight.w900,
             ),
         ),

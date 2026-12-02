@@ -79,6 +79,10 @@ void main() {
           : {'offers':[fixture],'total':1,'hasMore':false}),200)));
       await tester.pumpWidget(RadarPromoApp(api:api, builder:(context, child) => RepaintBoundary(key:boundary,child:child!)));
       await record('feed');
+      await tester.tap(find.byTooltip('Minha conta'));
+      await record('account-menu');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       for (final entry in {'Categorias':'categories','Cupons':'coupons','Favoritos':'favorites','Perfil':'profile'}.entries) {
         await tester.tap(find.text(entry.key));
         await record(entry.value);
@@ -101,13 +105,13 @@ void main() {
       await tester.pumpAndSettle();
       Navigator.of(tester.element(find.byType(NavigationBar))).push(MaterialPageRoute<void>(builder:(_) => const PrivacyScreen()));
       await record('privacy');
-      expect(names.length,9);
+      expect(names.length,10);
       if (capture) {
         await tester.runAsync(() async {
           await File('build/audit_visual_evidence/${mode.name}-manifest.json').writeAsString(jsonEncode({
             'kind':'flutter-widget-render','real_device':false,'production_data':false,
             'fixture':'explicit test product/store/coupon, no real marketplace offer',
-            'font':'Roboto from pinned Flutter SDK','source_commit':Platform.environment['GITHUB_SHA'],
+            'font':'Bundled Manrope, PlusJakartaSans and DMMono (OFL), actual static weights','source_commit':Platform.environment['GITHUB_SHA'],
             'size':[393,852],'theme':mode.name,'screens':names,
           }));
         });
