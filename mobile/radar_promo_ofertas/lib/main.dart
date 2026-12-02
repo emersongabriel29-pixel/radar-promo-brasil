@@ -430,30 +430,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () => AppThemePreference.setMode(Theme.of(context).brightness == Brightness.dark ? ThemeMode.light : ThemeMode.dark),
             icon: Icon(Theme.of(context).brightness == Brightness.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, size: 20)),
           if (tab != 3) IconButton(onPressed: _load, icon: const Icon(Icons.refresh_outlined, size: 20), tooltip: 'Atualizar ofertas'),
-          if (tab != 3) PopupMenuButton<String>(
-            tooltip: 'Minha conta',
-            icon: const Icon(Icons.account_circle_outlined),
-            onSelected: (section) {
-              if (section == 'coupons') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoresCouponsScreen(
-                  offers: offers, onOpen: _openOffer,
-                )));
-              } else if (section == 'integrations') {
-                _openIntegrations();
-              } else {
-                openCommunity(context, widget.community, section);
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'login', child: Text('Entrar na conta (site seguro)')),
-              PopupMenuItem(value: 'account', child: Text('Minha conta (site seguro)')),
-              PopupMenuItem(value: 'inbox', child: Text('Avisos da conta (site)')),
-              PopupMenuItem(value: 'coupons', child: Text('Cupons e lojas')),
-              PopupMenuItem(value: 'integrations', child: Text('Marketplaces e integrações')),
-              PopupMenuItem(value: 'submit', child: Text('Enviar oferta para análise')),
-            ],
-          ),
-
+          if (tab != 3) IconButton(tooltip: 'Minha conta', icon: const Icon(Icons.account_circle_outlined, size:20), onPressed: _openAccountSheet),
         ],
       ),
       body: SafeArea(
@@ -585,6 +562,21 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _openAccountSheet() {
+    showModalBottomSheet<void>(context: context, isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top:Radius.circular(24))),
+      builder: (sheetContext) => SafeArea(child: SingleChildScrollView(child: Padding(padding: const EdgeInsets.all(18), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.account_circle_outlined), title: Text('Minha conta', style:TextStyle(fontSize:18,fontWeight:FontWeight.w800)), subtitle: Text('Acesse sua conta no site seguro do Radar.')),
+        for (final entry in const {'login':'Entrar na conta (site seguro)','account':'Minha conta (site seguro)','inbox':'Avisos da conta (site)','coupons':'Cupons e lojas','integrations':'Marketplaces e integrações','submit':'Enviar oferta para análise'}.entries)
+          ListTile(title:Text(entry.value,style:const TextStyle(fontSize:14)),trailing:const Icon(Icons.chevron_right),onTap:(){
+            Navigator.of(sheetContext).pop();
+            if(entry.key=='coupons'){Navigator.of(context).push(MaterialPageRoute(builder:(_)=>StoresCouponsScreen(offers:offers,onOpen:_openOffer)));}
+            else if(entry.key=='integrations'){_openIntegrations();}
+            else{openCommunity(context,widget.community,entry.key);}
+          }),
+      ])))));
+  }
+
   Widget _referenceFeedHeader(String heading) {
     final colors = Theme.of(context).colorScheme;
     final scaler = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
@@ -617,7 +609,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (tab != 2) ...[
           rail([Text('Sugestões', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: colors.onSurfaceVariant)),
             const SizedBox(width: 8), ...defaultTrendingSearches.map((term) => Padding(padding: const EdgeInsets.only(right: 6),
-              child: ActionChip(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), label: Text(term, style: const TextStyle(fontSize: 12)),
+              child: ActionChip(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), label: Text(term, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: colors.onSurface)),
                 onPressed: () { search.text = term; _load(); }))),
           ]),
           rail([
@@ -639,8 +631,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   }, child: Text(entry.value, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800))))),
             ])),
           if (availableCategories.isNotEmpty) rail([
-            Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: const Text('Todas'), selected: category.isEmpty, onSelected: (_) => _selectCategory(''))),
-            ...availableCategories.map((name) => Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(name), selected: category == name, onSelected: (_) => _selectCategory(name)))),
+            Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: const Text('Todas'), labelStyle: TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:category.isEmpty?colors.onPrimary:colors.onSurface), selectedColor:colors.primary, selected: category.isEmpty, onSelected: (_) => _selectCategory(''))),
+            ...availableCategories.map((name) => Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(name), labelStyle: TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:category==name?colors.onPrimary:colors.onSurface), selectedColor:colors.primary, selected: category == name, onSelected: (_) => _selectCategory(name)))),
           ]),
           Row(children: [Expanded(child: Text(error != null && offers.isEmpty ? 'Ofertas indisponíveis' : '${couponsOnly ? visibleOffers.length : total} ofertas · Pontuação do Radar', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant))),
             if (search.text.isNotEmpty || category.isNotEmpty || storeFilter.isNotEmpty || couponsOnly)

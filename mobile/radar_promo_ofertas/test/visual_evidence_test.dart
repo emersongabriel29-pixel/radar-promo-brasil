@@ -28,7 +28,9 @@ void main() {
     if (sdk == null) throw StateError('Flutter SDK path required for reproducible captures');
     for (final family in ['Manrope', 'PlusJakartaSans', 'DMMono']) {
       final loader = FontLoader(family);
-      loader.addFont(File('assets/fonts/$family.ttf').readAsBytes().then((bytes) => ByteData.sublistView(bytes)));
+      for (final suffix in family == 'DMMono' ? [''] : ['400','600','700','800']) {
+        loader.addFont(File('assets/fonts/$family$suffix.ttf').readAsBytes().then((bytes) => ByteData.sublistView(bytes)));
+      }
       await loader.load();
     }
     final icons = FontLoader('MaterialIcons');

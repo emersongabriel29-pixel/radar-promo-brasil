@@ -29,10 +29,24 @@ flutter:
   fonts:
     - family: Manrope
       fonts:
-        - asset: assets/fonts/Manrope.ttf
+        - asset: assets/fonts/Manrope400.ttf
+          weight: 400
+        - asset: assets/fonts/Manrope600.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope700.ttf
+          weight: 700
+        - asset: assets/fonts/Manrope800.ttf
+          weight: 800
     - family: PlusJakartaSans
       fonts:
-        - asset: assets/fonts/PlusJakartaSans.ttf
+        - asset: assets/fonts/PlusJakartaSans400.ttf
+          weight: 400
+        - asset: assets/fonts/PlusJakartaSans600.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans700.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans800.ttf
+          weight: 800
     - family: DMMono
       fonts:
         - asset: assets/fonts/DMMono.ttf
