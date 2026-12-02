@@ -76,7 +76,7 @@ void main() {
       final api = OffersApi(client: MockClient((request) async => http.Response(jsonEncode(
         request.url.queryParameters['catalog']=='1'
           ? {'categories':['Categoria de teste'],'stores':['Loja de teste'],'hasMore':false}
-          : {'offers':[fixture],'total':1,'hasMore':false}),200)));
+          : {'priceUnit':'BRL','offers':[fixture],'total':1,'hasMore':false}),200)));
       await tester.pumpWidget(RadarPromoApp(api:api, builder:(context, child) => RepaintBoundary(key:boundary,child:child!)));
       await record('feed');
       await tester.tap(find.byTooltip('Minha conta'));

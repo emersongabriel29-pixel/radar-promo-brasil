@@ -86,10 +86,23 @@ class OffersApi {
     if (data['offers'] is! List) {
       throw Exception('O serviço retornou uma resposta incompatível.');
     }
+    // The existing Supabase feed uses cents (including its legacy v3 response).
+    // Convert at the network boundary only; saved Offer JSON remains in reais.
+    final unit = data['priceUnit'];
+    if ((unit != null && unit != 'BRL_CENTS' && unit != 'BRL') ||
+        (data['currency'] != null && data['currency'] != 'BRL')) {
+      throw Exception('O serviço retornou uma unidade de preço incompatível.');
+    }
+    final divisor = unit == 'BRL' ? 1 : 100;
+    double price(dynamic value) =>
+        (double.tryParse('$value') ?? 0) / divisor;
     final rows = data['offers'] as List;
     final offers = rows
         .whereType<Map<String, dynamic>>()
-        .map(Offer.fromJson)
+        .map((row) => Offer.fromJson({...row,
+          'currentPrice': price(row['currentPrice']),
+          'originalPrice': price(row['originalPrice']),
+        }))
         .where((o) => o.id.isNotEmpty)
         .toList();
     final total = int.tryParse('${data['total']}') ?? offers.length;

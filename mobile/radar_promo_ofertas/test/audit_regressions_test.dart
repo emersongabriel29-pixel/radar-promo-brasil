@@ -45,7 +45,7 @@ void main() {
     String? selected;
     final api=OffersApi(client:MockClient((request) async {
       selected=request.url.queryParameters['category'];
-      return http.Response(jsonEncode({'offers':[{'id':'one','title':'Teste local','category':'Moda e beleza','currentPrice':19}], 'total':1,'hasMore':false}),200);
+      return http.Response(jsonEncode({'priceUnit':'BRL','offers':[{'id':'one','title':'Teste local','category':'Moda e beleza','currentPrice':19}], 'total':1,'hasMore':false}),200);
     }));
     await tester.pumpWidget(MaterialApp(home:HomeScreen(api:api)));
     await tester.pumpAndSettle();

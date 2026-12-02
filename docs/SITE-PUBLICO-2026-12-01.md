@@ -43,3 +43,6 @@ Rollback do site: reverter o commit desta integração, mantendo o commit de imp
 ## Auditoria posterior
 
 O estado técnico atualizado está em [AUDITORIA-SITE-2026-12-01.md](./AUDITORIA-SITE-2026-12-01.md). As oito vulnerabilidades do registro anterior foram corrigidas; auditoria npm posterior com zero vulnerabilidades conhecidas. Verificações locais aprovadas não substituem os testes reais de domínio, provedores de login, preços e push. Sem deploy nesta tarefa.
+
+
+Estado posterior: [continuidade em 02/12/2026](./CONTINUIDADE-SITE-2026-12-02.md). A conversão monetária do site foi corrigida; o filtro global depende da implantação explicitamente autorizada do candidato v4.

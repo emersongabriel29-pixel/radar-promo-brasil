@@ -149,7 +149,7 @@ void main() {
     final api = OffersApi(client: MockClient((request) async => http.Response(jsonEncode(
       request.url.queryParameters['catalog'] == '1'
         ? {'categories': ['Casa e Cozinha', 'Sex Shop', 'Tecnologia'], 'stores': ['Amazon'], 'hasMore': false}
-        : {'offers': [{'id':'quick', 'title':'SSD NVMe', 'source':'Amazon', 'currentPrice':300}], 'total':1, 'hasMore':false}), 200)));
+        : {'priceUnit':'BRL','offers': [{'id':'quick', 'title':'SSD NVMe', 'source':'Amazon', 'currentPrice':300}], 'total':1, 'hasMore':false}), 200)));
     await tester.pumpWidget(MaterialApp(home: HomeScreen(api: api)));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byTooltip('Criar alerta de preço'), 250,

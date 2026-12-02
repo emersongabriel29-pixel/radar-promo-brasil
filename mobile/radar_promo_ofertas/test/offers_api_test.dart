@@ -167,6 +167,25 @@ void main() {
       );
     },
   );
+  for (final unit in [null, 'BRL_CENTS', 'BRL']) {
+    test('API converts confirmed feed price unit $unit once without changing saved JSON or affiliate URL', () async {
+      const link='https://example.invalid/p?aff=x&subid=a%2Fb';
+      final api=OffersApi(client:MockClient((_)async=>http.Response(jsonEncode({
+        if(unit!=null) 'priceUnit':unit,
+        'offers':[{'id':'units','currentPrice':unit=='BRL'?199.90:19990,'originalPrice':unit=='BRL'?250:25000,'affiliateUrl':link}],
+        'total':1,'hasMore':false,
+      }),200)));
+      final offer=(await api.getOffers()).offers.single;
+      expect(offer.currentPrice,199.90);
+      expect(offer.originalPrice,250);
+      expect(offer.affiliateUrl,link);
+      expect(Offer.fromJson(offer.toJson()).currentPrice,199.90);
+    });
+  }
+  test('unknown price unit fails explicitly', () async {
+    final api=OffersApi(client:MockClient((_)async=>http.Response('{"priceUnit":"USD","offers":[]}',200)));
+    await expectLater(api.getOffers(),throwsException);
+  });
   test('feed uses server pagination and encodes filter text', () async {
     final api = OffersApi(
       client: MockClient((request) async {
@@ -177,6 +196,7 @@ void main() {
         expect(request.headers.containsKey('Authorization'), false);
         return http.Response(
           jsonEncode({
+            'priceUnit': 'BRL',
             'total': 31,
             'hasMore': true,
             'offers': [

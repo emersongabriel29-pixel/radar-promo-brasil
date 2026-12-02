@@ -143,3 +143,8 @@ Definido `radar-promo-blog` como interface para visitantes e preservado `radar-p
 ## 01/12/2026 — auditoria completa do site externo
 
 Revisadas 25 áreas de radar-promo-blog. Corrigidos OAuth, posse de inscrições push, durabilidade VAPID, privacidade de logs/cache, concorrência da busca, catálogo global, formulários, acessibilidade e dependências. Site: 20 testes de código/API, 18 testes Chromium, cinco testes Firestore no emulador; npm audit sem vulnerabilidades conhecidas. No sistema principal, apenas documentação foi alterada. Sem migração/segredo/deploy/worker/publicação real. Hatchable v674 mantida; relatório espelhado como rascunho privado; diferenças anteriores dos índices preservadas. Ver [evidências e limites de homologação](./AUDITORIA-SITE-2026-12-01.md). Baselines e recuperação estão no relatório; commit desta mudança identificável no histórico GitHub.
+
+
+## 02/12/2026 — continuidade do site e candidato de feed
+
+Corrigida conversão de centavos para reais na fronteira do site, preservado contrato legado e preparado filtro multiloja global. Adicionadas páginas de contato/privacidade condicionadas aos dados reais do responsável e check:launch. Candidato Supabase v4 e snapshot integral v3 versionados; implantação rejeitada pela revisão automática por falta de autorização explícita para substituir endpoint de produção. Feed efetivo v3; Hatchable v674. Consulta read-only Lomadee confirmou uma amostra, sem gravar preços ou disparar publicações. Lockfile principal atualizou ws 8.21.3 para 8.23.1 após aviso de segurança. Testes: site 27+21; principal 261+3; npm audit sem vulnerabilidades nos dois checkouts. Ver CONTINUIDADE-SITE-2026-12-02.md para arquivos, testes, riscos, recuperação e pendências.

@@ -24,6 +24,7 @@ void main() {
     final api = OffersApi(client: MockClient((request) async {
       requests.add(request.url.queryParameters);
       return http.Response(jsonEncode({
+        'priceUnit': 'BRL',
         'offers': [
           {
             'id': 'offer-test-1',

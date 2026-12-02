@@ -16,6 +16,8 @@ Continuidade27/11: fonte0.3.2+5, identidade de assinatura preservada e verificad
 
 ## Documentos vigentes
 
+- [Continuidade do site: centavos, candidato v4 e pendências de lançamento — 02/12/2026](./CONTINUIDADE-SITE-2026-12-02.md)
+
 - [Auditoria do site público: 25 áreas, correções e validação local — 01/12/2026](./AUDITORIA-SITE-2026-12-01.md)
 
 - [Site público externo: radar-promo-blog e integração de leitura](./SITE-PUBLICO-2026-12-01.md)
