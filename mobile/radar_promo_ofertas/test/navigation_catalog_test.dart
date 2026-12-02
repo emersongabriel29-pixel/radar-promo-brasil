@@ -44,7 +44,7 @@ void main() {
     await tester.pumpWidget(RadarPromoApp(api: emptyApi()));
     await tester.pumpAndSettle();
     for (final label in ['Início', 'Categorias', 'Cupons', 'Favoritos', 'Perfil']) {
-      expect(find.text(label), findsOneWidget);
+      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)), findsOneWidget);
     }
     await tester.tap(find.text('Perfil'));
     await tester.pumpAndSettle();
@@ -136,7 +136,7 @@ void main() {
           MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)), child: child!)));
         await tester.pumpAndSettle();
         for (final label in ['Categorias', 'Cupons', 'Favoritos', 'Perfil', 'Início']) {
-          await tester.tap(find.text(label));
+          await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: '$label / $size / $mode');
         }

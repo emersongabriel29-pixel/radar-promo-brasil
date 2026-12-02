@@ -602,7 +602,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Row(children: [Expanded(child: TextField(controller: activeSearch,
           onSubmitted: (_) { if (tab == 2) { setState(() {}); } else { _load(); } },
           textInputAction: TextInputAction.search,
-          decoration: InputDecoration(labelText: tab == 2 ? 'Buscar nos favoritos' : 'Buscar produto, loja ou cupom...',
+          decoration: InputDecoration(filled: true, fillColor: colors.surface, labelText: tab == 2 ? 'Buscar nos favoritos' : 'Buscar produto, loja ou cupom...',
             floatingLabelBehavior: FloatingLabelBehavior.never,
             prefixIcon: const Icon(Icons.search, size: 20),
             suffixIcon: IconButton(tooltip: 'Limpar busca', icon: const Icon(Icons.close, size: 18), onPressed: () {
@@ -832,103 +832,48 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _about() => ListView(
-    padding: const EdgeInsets.all(22),
-    children: [
-      Text('Seu perfil', style: Theme.of(context).textTheme.headlineSmall),
-      const SizedBox(height: 16),
-      Card(child: ListTile(
-        leading: const Icon(Icons.account_circle_outlined),
-        title: const Text('Entrar ou gerenciar minha conta'),
-        subtitle: const Text('A sessão e os dados da conta ficam no site seguro.'),
-        trailing: const Icon(Icons.open_in_new),
-        onTap: () => openCommunity(context, widget.community, 'account'),
-      )),
-      ListTile(
-        leading: const Icon(Icons.manage_search),
-        title: const Text('Buscas salvas e alertas'),
-        subtitle: const Text('Preços desejados e avisos locais neste aparelho'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => setState(() => tab = 3),
-      ),
-      ListTile(
-        leading: const Icon(Icons.notifications_outlined),
-        title: const Text('Notificações da conta'),
-        trailing: const Icon(Icons.open_in_new),
-        onTap: () => openCommunity(context, widget.community, 'inbox'),
-      ),
-      const SizedBox(height: 24),
+  Widget _about() => ListView(padding: const EdgeInsets.all(14), children: [
+    Text('Seu perfil', style: Theme.of(context).textTheme.titleLarge),
+    const SizedBox(height: 12),
+    Card(margin: EdgeInsets.zero, child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [
+      const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.account_circle_outlined),
+        title: Text('Entrar ou gerenciar minha conta', style: TextStyle(fontSize: 14,fontWeight: FontWeight.w800)),
+        subtitle: Text('A sessão e os dados da conta ficam no site seguro.',style:TextStyle(fontSize:12))),
+      const SizedBox(height: 8),
+      SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:()=>openCommunity(context,widget.community,'account'),icon:const Icon(Icons.open_in_new,size:18),label:const Text('Acessar conta segura'))),
+    ]))),
+    const SizedBox(height: 18),
+    const Text('SUA ATIVIDADE',style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,letterSpacing:1)),
+    const SizedBox(height:8),
+    Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Expanded(child:Card(margin:EdgeInsets.zero,child:InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>setState(()=>tab=3),child:const Padding(padding:EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.notifications_none_outlined,color:Color(0xFFB45309)),SizedBox(height:12),Text('Buscas salvas e alertas',style:TextStyle(fontSize:14,fontWeight:FontWeight.w800)),SizedBox(height:4),Text('Preços desejados e avisos locais',style:TextStyle(fontSize:11))]))))),
+      const SizedBox(width:10),
+      Expanded(child:Card(margin:EdgeInsets.zero,child:InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>setState(()=>tab=2),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Icon(Icons.bookmark_border,color:Theme.of(context).colorScheme.primary),const Spacer(),Text('${favorites.length}',style:const TextStyle(fontFamily:'DMMono',fontSize:18))]),const SizedBox(height:12),const Text('Ofertas salvas',style:TextStyle(fontSize:14,fontWeight:FontWeight.w800)),const SizedBox(height:4),const Text('Ver seus favoritos',style:TextStyle(fontSize:11))]))))),
+    ]),
+    const SizedBox(height:18),
+    const Text('EXPLORAR',style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,letterSpacing:1)),
+    const SizedBox(height:8),
+    _profileEntry(Icons.storefront_outlined,'Lojas e cupons das ofertas carregadas','Catálogo parcial; consulte validade na loja',()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>StoresCouponsScreen(offers:offers,onOpen:_openOffer)))),
+    _profileEntry(Icons.hub_outlined,'Marketplaces e integrações','Referências do projeto; conexão não validada no app',_openIntegrations),
+    _profileEntry(Icons.notifications_outlined,'Notificações da conta','Consultar avisos no site seguro',()=>openCommunity(context,widget.community,'inbox')),
+    const SizedBox(height:12),
+    const Text('CONFIGURAÇÕES',style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,letterSpacing:1)),
+    const SizedBox(height:8),
+    _profileEntry(Icons.settings_outlined,'Preferências e dados locais','Tema, notificações e armazenamento',() async {await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const PreferencesScreen()));await _loadFavorites();await _refreshAlertMatches();}),
+    _profileEntry(Icons.privacy_tip_outlined,'Privacidade','Dados, conta e permissões',()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const PrivacyScreen()))),
+    ExpansionTile(title:const Text('Informações do aplicativo',style:TextStyle(fontSize:14,fontWeight:FontWeight.w700)),children:[
+      const Padding(padding:EdgeInsets.all(14),child:Text('As ofertas são recebidas pelas APIs do Radar Promo Brasil. O aplicativo organiza, filtra e exibe os dados recebidos, preservando os links de afiliado e seus parâmetros de rastreamento.')),
+      _infoTile(Icons.verified_outlined,'Confira na loja','Preços e disponibilidade podem mudar. Confirme o valor final antes de comprar.'),
+      _infoTile(Icons.link,'Links de afiliados','Alguns links podem gerar comissão de afiliado. Confira as condições da oferta na loja.'),
+      _infoTile(Icons.bookmark_outline,'Salvos no aparelho','Os favoritos locais permanecem neste aparelho; os recursos de conta ficam no site seguro.'),
+    ]),
+    const SizedBox(height:12),
+    const InstalledAppVersion(),
+  ]);
 
-      const Text(
-        'Ofertas com origem rastreável',
-        style: TextStyle(
-          fontSize: 24,
-          fontWeight: FontWeight.w900,
-          ),
-      ),
-      const SizedBox(height: 12),
-      const Text(
-        'As ofertas são recebidas pelas APIs do Radar Promo Brasil. O aplicativo organiza, filtra e exibe os dados recebidos, preservando os links de afiliado e seus parâmetros de rastreamento.',
-      ),
-      const SizedBox(height: 18),
-      _infoTile(
-        Icons.verified_outlined,
-        'Confira na loja',
-        'Preços e disponibilidade podem mudar. Confirme o valor final antes de comprar.',
-      ),
-      _infoTile(
-        Icons.link,
-        'Links de afiliados',
-        'Alguns links podem gerar comissão de afiliado. Confira as condições da oferta na loja.',
-      ),
-      _infoTile(
-        Icons.bookmark_outline,
-        'Seus salvos',
-        'Favoritos desta versão ficam armazenados localmente neste aparelho.',
-      ),
-      const SizedBox(height: 16),
-      ListTile(
-        leading: const Icon(Icons.storefront_outlined),
-        title: const Text('Lojas e cupons das ofertas carregadas'),
-        subtitle: const Text('Catálogo parcial; consulte validade na loja'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => StoresCouponsScreen(
-            offers: offers,
-            onOpen: (offer) => _openOffer(offer),
-          )),
-        ),
-      ),
-      ListTile(
-        leading: const Icon(Icons.hub_outlined),
-        title: const Text('Marketplaces e integrações'),
-        subtitle: const Text('Referências do projeto; conexão não validada no app'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: _openIntegrations,
-      ),
-      ListTile(
-        leading: const Icon(Icons.settings_outlined),
-        title: const Text('Preferências e dados locais'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () async {
-          await Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const PreferencesScreen()));
-          await _loadFavorites();
-          await _refreshAlertMatches();
-        },
-      ),
-      ListTile(
-        leading: const Icon(Icons.privacy_tip_outlined),
-        title: const Text('Privacidade'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => const PrivacyScreen())),
-      ),
-      const InstalledAppVersion(),
-    ],
-  );
+  Widget _profileEntry(IconData icon,String title,String subtitle,VoidCallback action) => Padding(padding:const EdgeInsets.only(bottom:8),child:ListTile(
+    leading:Container(width:36,height:36,decoration:BoxDecoration(color:Theme.of(context).colorScheme.primaryContainer,borderRadius:BorderRadius.circular(12)),child:Icon(icon,size:20,color:Theme.of(context).colorScheme.onPrimaryContainer)),
+    title:Text(title,style:const TextStyle(fontSize:14,fontWeight:FontWeight.w700)),subtitle:Text(subtitle,style:const TextStyle(fontSize:12)),trailing:const Icon(Icons.chevron_right,size:20),onTap:action));
 
   Widget _infoTile(IconData icon, String title, String body) => Card(
     child: ListTile(
@@ -1024,10 +969,10 @@ class _OfferCardState extends State<OfferCard> {
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Row(children:[Expanded(child:Row(children:[if(offer.source.isNotEmpty) ...[ReferenceStoreBadge(offer.source,size:24),const SizedBox(width:5)],
               Expanded(child:Text([offer.source,time].where((s)=>s.isNotEmpty).join(' · '),style:TextStyle(fontSize:11,fontWeight:FontWeight.w700,color:scheme.onSurface),maxLines:2,overflow:TextOverflow.ellipsis))])),
-              if(widget.onCreateAlert!=null) IconButton(onPressed:widget.onCreateAlert,tooltip:'Criar alerta de preço',icon:Icon(Icons.notifications_none_outlined,size:18,color:scheme.onSurfaceVariant)),
-              IconButton(onPressed:widget.onFavorite,tooltip:widget.favorite?'Remover dos favoritos':'Salvar oferta',icon:Icon(widget.favorite?Icons.bookmark:Icons.bookmark_border,size:18,color:widget.favorite?scheme.primary:scheme.onSurfaceVariant)),
+              if(widget.onCreateAlert!=null) IconButton(constraints:const BoxConstraints(minWidth:48,minHeight:48),onPressed:widget.onCreateAlert,tooltip:'Criar alerta de preço',icon:Icon(Icons.notifications_none_outlined,size:18,color:scheme.onSurfaceVariant)),
+              IconButton(constraints:const BoxConstraints(minWidth:48,minHeight:48),onPressed:widget.onFavorite,tooltip:widget.favorite?'Remover dos favoritos':'Salvar oferta',icon:Icon(widget.favorite?Icons.bookmark:Icons.bookmark_border,size:18,color:widget.favorite?scheme.primary:scheme.onSurfaceVariant)),
             ]),
-            InkWell(onTap:widget.onTap,child:Text(offer.title,maxLines:3,overflow:TextOverflow.ellipsis,style:titleStyle)),
+            InkWell(onTap:widget.onTap,child:ConstrainedBox(constraints:const BoxConstraints(minHeight:48),child:Align(alignment:Alignment.centerLeft,child:Text(offer.title,maxLines:3,overflow:TextOverflow.ellipsis,style:titleStyle)))),
             const SizedBox(height:6),
             Wrap(spacing:8,runSpacing:2,crossAxisAlignment:WrapCrossAlignment.center,children:[
               Text(offer.hasPrice?money.format(offer.currentPrice):'Preço indisponível',style:TextStyle(fontFamily:'DMMono',fontSize:19,fontWeight:FontWeight.w800,color:scheme.onSurface)),
