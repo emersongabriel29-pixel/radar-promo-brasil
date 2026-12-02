@@ -634,7 +634,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: const Text('Todas'), labelStyle: TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:category.isEmpty?colors.onPrimary:colors.onSurface), selectedColor:colors.primary, selected: category.isEmpty, onSelected: (_) => _selectCategory(''))),
             ...availableCategories.map((name) => Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(name), labelStyle: TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:category==name?colors.onPrimary:colors.onSurface), selectedColor:colors.primary, selected: category == name, onSelected: (_) => _selectCategory(name)))),
           ]),
-          Row(children: [Expanded(child: Text(error != null && offers.isEmpty ? 'Ofertas indisponíveis' : '${couponsOnly ? visibleOffers.length : total} ofertas · Pontuação do Radar', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant))),
+          Row(children: [Expanded(child: Text(error != null && offers.isEmpty ? 'Ofertas indisponíveis' : '${couponsOnly ? visibleOffers.length : total} ofertas · Pontuação do Radar', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurfaceVariant))),
             if (search.text.isNotEmpty || category.isNotEmpty || storeFilter.isNotEmpty || couponsOnly)
               TextButton(onPressed: () { setState(() { search.clear(); category=''; storeFilter=''; couponsOnly=false; }); _load(); }, child: const Text('Limpar filtros', style: TextStyle(fontSize: 12))),
           ]),

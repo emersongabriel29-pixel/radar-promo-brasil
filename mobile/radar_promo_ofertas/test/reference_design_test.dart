@@ -5,8 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:radar_promo_ofertas/main.dart';
 import 'package:radar_promo_ofertas/models/offer.dart';
 import 'package:radar_promo_ofertas/design/reference_components.dart';
+import 'package:radar_promo_ofertas/design/radar_theme.dart';
 
 void main() {
+  test('reference body typography keeps bundled family after theme overrides', () {
+    for (final theme in [RadarTheme.light, RadarTheme.dark]) {
+      for (final style in [theme.textTheme.bodyLarge,theme.textTheme.bodyMedium,theme.textTheme.bodySmall,theme.textTheme.labelLarge,theme.textTheme.titleMedium]) {
+        expect(style?.fontFamily, 'Manrope');
+      }
+      expect(theme.textTheme.titleLarge?.fontFamily, 'PlusJakartaSans');
+    }
+  });
   testWidgets('reference card puts the coupon below price and preserves direct affiliate URL', (tester) async {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
