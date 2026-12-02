@@ -1,19 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {stripTypeScriptTypes} from 'node:module';
-import vm from 'node:vm';
+import {createFeedHandler} from '../supabase/functions/radar-offers-feed/handler.js';
 
-const source=readFileSync(new URL('../supabase/functions/radar-offers-feed/index.ts',import.meta.url),'utf8');
 function harness(rows=[]) {
   const queries=[];
-  let handler;
   const client={unsafe:async(statement,params)=>{queries.push({statement,params});return typeof rows==='function'?rows(statement):rows;}};
-  const executable=stripTypeScriptTypes(source.replace(/^import postgres .*;\n/m,''));
-  vm.runInNewContext(executable,{
-    postgres:()=>client, URL, Response, console:{error(){}},
-    Deno:{env:{get:()=> 'postgres://test-only'},serve:fn=>{handler=fn;}},
-  });
+  const handler=createFeedHandler({getDb:()=>client});
   return {queries,call:(query='',method='GET')=>handler(new Request('https://example.invalid/feed'+query,{method}))};
 }
 

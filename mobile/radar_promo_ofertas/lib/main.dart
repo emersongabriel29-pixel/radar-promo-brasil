@@ -1112,20 +1112,14 @@ class _OfferDetailScreenState extends State<OfferDetailScreen> {
           if (offer.category.isNotEmpty)
             _detailLine('Categoria', offer.category),
           if (offer.couponCode.isNotEmpty)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text('Cupom: ${offer.couponCode}'),
-              trailing: IconButton(
-                tooltip: 'Copiar cupom',
-                icon: const Icon(Icons.copy),
-                onPressed: () async {
-                  await Clipboard.setData(
-                    ClipboardData(text: offer.couponCode),
-                  );
-                  if (mounted) _message('Cupom copiado.');
-                },
-              ),
-            ),
+            Tooltip(message: 'Copiar cupom', child: ReferenceCoupon(
+              code: offer.couponCode,
+              onCopy: () async {
+                await Clipboard.setData(ClipboardData(text: offer.couponCode));
+                if (mounted) _message('Cupom copiado.');
+              },
+            )),
+          const SizedBox(height: 12),
           OutlinedButton.icon(
             icon: const Icon(Icons.copy),
             label: const Text('Copiar link da oferta'),

@@ -78,6 +78,14 @@ void main() {
           ? {'categories':['Categoria de teste'],'stores':['Loja de teste'],'hasMore':false}
           : {'priceUnit':'BRL','offers':[fixture],'total':1,'hasMore':false}),200)));
       await tester.pumpWidget(RadarPromoApp(api:api, builder:(context, child) => RepaintBoundary(key:boundary,child:child!)));
+      // Asset decoding is real asynchronous I/O; pumpAndSettle alone does not
+      // wait for it in the first light-theme capture.
+      await tester.runAsync(() async {
+        final context=tester.element(find.byType(NavigationBar));
+        for (final key in ['radar','amazon','mercado-livre','aliexpress','shopee','magalu','kabum']) {
+          await precacheImage(AssetImage('assets/reference/$key.png'),context);
+        }
+      });
       await record('feed');
       await tester.tap(find.byTooltip('Minha conta'));
       await record('account-menu');
