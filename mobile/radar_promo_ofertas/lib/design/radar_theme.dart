@@ -12,7 +12,7 @@ abstract final class RadarPalette {
   static const heroNavy = Color(0xFF0E2340);
   static const green = Color(0xFF087D5B);
   static const promotion = Color(0xFFE85D04);
-  static const accent = Color(0xFF60A5FA);
+  static const accent = Color(0xFF38BDF8);
   static const background = Color(0xFFF4F7FB);
   static const line = Color(0xFFDCE4F0);
   static const darkBackground = Color(0xFF091322);
@@ -20,9 +20,9 @@ abstract final class RadarPalette {
   static const darkCard = Color(0xFF152942);
   static const darkLine = Color(0xFF1E3552);
   static const darkText = Color(0xFFF3F7FC);
-  static const darkMuted = Color(0xFFB7C7DC);
+  static const darkMuted = Color(0xFF9CB1C9);
   static const brandShade = Color(0xFF153257);
-  static const muted = Color(0xFF52637D);
+  static const muted = Color(0xFF4C607A);
   static const placeholder = Color(0xFF64748B);
   static const categoryTint = Color(0xFFEBF3FF);
   static const imageBackground = Color(0xFFF1F5F9);
@@ -69,21 +69,30 @@ abstract final class RadarTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      fontFamily: 'Roboto',
+      fontFamily: 'Manrope',
     );
     return base.copyWith(
       scaffoldBackgroundColor: isDark ? RadarPalette.darkBackground : RadarPalette.background,
       textTheme: base.textTheme.copyWith(
-        headlineSmall: const TextStyle(fontSize: 24, height: 1.25, fontWeight: FontWeight.w800),
-        titleLarge: const TextStyle(fontSize: 22, height: 1.3, fontWeight: FontWeight.w800),
+        headlineSmall: const TextStyle(fontFamily:'PlusJakartaSans',fontSize: 24, height: 1.25, fontWeight: FontWeight.w800),
+        titleLarge: const TextStyle(fontFamily:'PlusJakartaSans',fontSize: 22, height: 1.3, fontWeight: FontWeight.w800),
         titleMedium: const TextStyle(fontSize: 16, height: 1.4, fontWeight: FontWeight.w700),
         bodyLarge: const TextStyle(fontSize: 16, height: 1.5),
         bodyMedium: const TextStyle(fontSize: 14, height: 1.45),
         bodySmall: const TextStyle(fontSize: 12, height: 1.4),
         labelLarge: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-      ).apply(fontFamily: 'Roboto', bodyColor: scheme.onSurface, displayColor: scheme.onSurface),
+      ).apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface),
+      dividerColor: isDark ? RadarPalette.darkLine : RadarPalette.line,
+      listTileTheme: ListTileThemeData(tileColor: scheme.surface, minLeadingWidth: 40, minVerticalPadding: 10,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: isDark ? RadarPalette.darkLine : RadarPalette.line))),
+      chipTheme: base.chipTheme.copyWith(backgroundColor: scheme.surface,
+        selectedColor: isDark ? RadarPalette.sky : RadarPalette.ink,
+        labelStyle: TextStyle(fontFamily: 'Manrope',fontSize: 12,color: scheme.onSurface),
+        secondaryLabelStyle: TextStyle(fontFamily: 'Manrope',fontSize:12,color:isDark?RadarPalette.darkBackground:Colors.white),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
       cardTheme: CardThemeData(
-        color: isDark ? RadarPalette.darkCard : Colors.white,
+        color: isDark ? RadarPalette.darkSurface : Colors.white,
         elevation: 0,
         shape: shape,
       ),
@@ -95,6 +104,9 @@ abstract final class RadarTheme {
         centerTitle: false,
       ),
       navigationBarTheme: NavigationBarThemeData(
+        height: 64,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(fontFamily: 'Manrope',fontSize:11,fontWeight:FontWeight.w700,color:states.contains(WidgetState.selected)?scheme.primary:scheme.onSurfaceVariant)),
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(size:20,color:states.contains(WidgetState.selected)?scheme.primary:scheme.onSurfaceVariant)),
         backgroundColor: isDark ? RadarPalette.darkSurface : Colors.white,
         indicatorColor: isDark
             ? RadarPalette.brand.withValues(alpha: 0.25)
@@ -106,7 +118,8 @@ abstract final class RadarTheme {
         labelStyle: TextStyle(color: scheme.onSurfaceVariant),
         helperStyle: TextStyle(color: scheme.onSurfaceVariant),
         contentPadding: const EdgeInsets.all(RadarLayout.gutter),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: isDark ? RadarPalette.darkLine : RadarPalette.line)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: isDark ? RadarPalette.darkLine : RadarPalette.line)),
       ),
       filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
         minimumSize: const Size(48, 48),

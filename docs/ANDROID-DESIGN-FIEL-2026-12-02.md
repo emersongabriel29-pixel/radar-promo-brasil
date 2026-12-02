@@ -1,0 +1,15 @@
+# Fidelidade visual ao ZIP — 02/12/2026
+
+Correção solicitada pelo usuário: APK0.4.0 integrou funções, mas manteve composição Flutter diferente do material enviado. A referência visual agora é src/App.tsx, src/screens/*, src/components/OfferCard.tsx, BrandMarks.tsx, index.css e capturas image_f86b84ab/12239dfd/0ae43e60/cb3323d5 do ZIP. SHA256 de origem a97e6bcf13665e9a00718450826dbc769100b110e88af7f66af06e70e30c8a49.
+
+Baseline de restauração:5c90700a8bda7b2ca93e0873e6cfb5c620c88dce, branch fix/android-consolidation-20261126, PR221. Main consultada0818ad940ab8769d5abb74610711a737624c79f0. Hatchables674/3 reconfirmados. GitHub é fonte Flutter; não há fonte Android implantada no Hatchable. Backend não é alterado nem presumido sincronizado.
+
+Impacto: composição do feed, cards, detalhes, header, navegação, tema/tipografia e componentes de formulário. Mantidos serviços/API, modelos, links/SubIDs, dados locais, autenticação existente, todas as rotas/ações e assinatura/identificador. Nenhum banco, credencial, worker ou integração substituído. Não portar Firebase apenas para imitar a aparência do login; interface deve refletir autenticação realmente disponível. Favoritos/alertas/conta continuam acessíveis.
+
+Mudanças: header Radar Promo em uma linha com símbolo do arquivo; busca+alertas; sugestões horizontais sem falsa alegação de popularidade; lojas em ícones; filtros Destaques/Recentes/Descontos/Cupons; categorias reais sem exclusão; cards92x96 com desconto na imagem, metadata, preço/valor anterior alinhados, cupom separado com borda tracejada e footer Ver detalhes/Ir para loja; painel de detalhes; navegação64dp; fontes Manrope, Plus Jakarta Sans e DM Mono incluídas com licenças OFL. SVGs fornecidos preservados e rasterizados para runtime sem dependência nova. Valores opcionais só com dados reais. Alvos Android48dp podem ampliar controles de44/40/32px da referência quando necessário.
+
+Preço0.4.1+7 reservado ao próximo pacote. Não gerar APK antes de testar/renderizar e comparar com a referência. Nenhum teste existente foi removido. Novos testes devem cobrir composição, ordem preço/cupom, links preservados e ação direta sem cliques duplicados. Riscos: overflow em fonte200%, contraste, custo/posição dos controles. Validação via Actions porque Flutter local não será iniciado após a rejeição anterior de bootstrap; sem contornar a restrição.
+
+Status: implementação em validação, sem APK novo. Capturas do ZIP são referência, renders Flutter serão identificados como widgets com fixtures, nunca aparelho. Não declarar fidelidade validada enquanto não comparar renders.
+
+Rollback: reverter seletivamente commits desta correção sobre5c90700a; sem migração ou alteração de segredo para restaurar. Documentação nova será espelhada em lib/documentation/ nos dois Hatchables, preservando índices exclusivos e sem deploy.

@@ -1,5 +1,7 @@
 # Documentação oficial — Radar Promo Brasil
 
+Correção de fidelidade ao design enviado (02/12): [referência, impacto e validação](./ANDROID-DESIGN-FIEL-2026-12-02.md). Código em validação, sem novo APK.
+
 Integração Android do ZIP em01/12/2026: APK0.4.0/code6 de teste publicado,107testes Flutter aprovados e download público/checksum verificados; melhorias de alertas, cupons e interface. [Impacto, testes e entrega](./ANDROID-INTEGRACAO-ZIP-2026-12-01.md).
 
 Estado vigente da auditoria Android: [matriz das 25 auditorias, testes e bloqueios](./ANDROID-25-EXECUCAO-INTEGRAL.md), PR #221, código validado em `4e4c957ca568b503c5ffde3e763883721bfdc7da`. Flutter: 99 testes; backend: 259 testes + 3 e2e no CI; sem APK novo. Os estados datados abaixo são históricos.

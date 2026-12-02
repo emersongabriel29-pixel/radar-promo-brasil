@@ -19,7 +19,7 @@ class OfferImage extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: ColoredBox(
-        color: colors.surfaceContainerHighest,
+        color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF091322) : Colors.white,
         child: valid
             ? Image.network(
                 offer.imageUrl,

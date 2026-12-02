@@ -26,12 +26,11 @@ void main() {
     if (!capture) return;
     final sdk = Platform.environment['FLUTTER_ROOT'];
     if (sdk == null) throw StateError('Flutter SDK path required for reproducible captures');
-    final loader = FontLoader('Roboto');
-    for (final name in ['Roboto-Regular.ttf','Roboto-Bold.ttf']) {
-      final file = File('$sdk/bin/cache/artifacts/material_fonts/$name');
-      loader.addFont(file.readAsBytes().then((bytes) => ByteData.sublistView(bytes)));
+    for (final family in ['Manrope', 'PlusJakartaSans', 'DMMono']) {
+      final loader = FontLoader(family);
+      loader.addFont(File('assets/fonts/$family.ttf').readAsBytes().then((bytes) => ByteData.sublistView(bytes)));
+      await loader.load();
     }
-    await loader.load();
     final icons = FontLoader('MaterialIcons');
     icons.addFont(File('$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf').readAsBytes().then((bytes) => ByteData.sublistView(bytes)));
     await icons.load();

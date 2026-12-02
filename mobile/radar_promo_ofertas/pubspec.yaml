@@ -1,7 +1,7 @@
 name: radar_promo_ofertas
 description: Aplicativo Android de ofertas abastecido pelas APIs do Radar Promo Brasil.
 publish_to: "none"
-version: 0.4.0+6
+version: 0.4.1+7
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
@@ -21,3 +21,18 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/reference/
+    - assets/fonts/Manrope-OFL.txt
+    - assets/fonts/PlusJakartaSans-OFL.txt
+    - assets/fonts/DMMono-OFL.txt
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope.ttf
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans.ttf
+    - family: DMMono
+      fonts:
+        - asset: assets/fonts/DMMono.ttf

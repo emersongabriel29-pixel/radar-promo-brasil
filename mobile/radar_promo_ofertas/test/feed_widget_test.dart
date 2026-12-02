@@ -56,7 +56,7 @@ void main() {
     );
     expect(find.text('Produto para teste'), findsWidgets);
     expect(find.text('Loja de teste'), findsWidgets);
-    expect(find.text('Cupom RADAR10'), findsOneWidget);
+    expect(find.text('RADAR10'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.bookmark_border).first);
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.bookmark), findsWidgets);
