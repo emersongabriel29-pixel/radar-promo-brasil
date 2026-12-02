@@ -1,5 +1,31 @@
 # Controle de mudanças e documentação obrigatória
 
+Correção de fidelidade ao design enviado (02/12): [referência, impacto e validação](./ANDROID-DESIGN-FIEL-2026-12-02.md). Design aplicado e APK0.4.1+7 de teste publicado;113Flutter/266Node/3e2e e download sem login aprovados. Instalação em aparelho pendente.
+
+Integração Android do ZIP em01/12/2026: APK0.4.0/code6 publicado e download público/checksum verificados;107Flutter/259Node/3e2e aprovados. Alertas por loja, cupons pessoais e diretório informativo; backend e assinatura mantidos. [Impacto, testes e entrega](./ANDROID-INTEGRACAO-ZIP-2026-12-01.md).
+
+## 27/11/2026 — APK novo explicitamente solicitado
+
+Compilado0.3.2+5 de teste, commitb7a1c6e/run45970410330 aprovado;99testes e Gradle aprovados. Builddebug assinado localmente com a chave original; certificado/manifesto/ZIP/alinhamento conferidos.83.201.166bytes. Sem homologação em aparelho/produção. Gatilho pontual removido; auditorias sem APK automático. Resultados e SHA256 em APK-TESTE-0.3.2-2026-11-27.md. Sem mudanças em banco/backend/credenciais.
+
+## 27/11/2026 — versão, assinatura e acessibilidade
+
+Fonte0.3.2+5; release exige chave existente com certificado fixado, sem fallback debug. Workflow final manual APK/AAB desativado por padrão; CI testa guard sem gerar app. Preço anterior legível nos dois temas; ciclo de vida do teste semântico corrigido. Código b815134:99Flutter/259Node/3e2e e verificações Gradle aprovados. Chave original validada localmente, sem valores privados no código/logs. Relatório completo em ANDROID-25-EXECUCAO-INTEGRAL.md; Hatchable674/3 sem deploy e quota429 permanece.
+
+## Continuidade integral das 25 auditorias Android
+
+Registro vigente em ANDROID-25-EXECUCAO-INTEGRAL.md, PR #221. Executadas quatro etapas: tema/contraste/movimento, navegação/busca/cupons, catálogo somente leitura na função Supabase existente v3 e jornada/responsividade/evidências. Flutter99, Node259 e e2e3 aprovados no CI; recursos Android compilados sem APK. Nenhum dado, credencial, assinatura ou backend Hatchable alterado. Inventário, impacto, testes e rollback constam no documento por etapa.
+
+## 26/11/2026 — continuidade: espera HTTP do feed
+
+Após 68 testes Flutter aprovados para a espera HTTP, corrigido descarte silencioso de favoritos ilegíveis/sem ID: strings originais são mantidas na chave saved_offers ao editar registros válidos. Teste específico adicionado; sem migração ou nova chave. Consultar resultados da rodada seguinte no relatório.
+
+Retomada a partir de cae1fbf no PR #221. O serviço Flutter passa a respeitar Retry-After em segundos ou data HTTP, sem reduzir a espera válida para uma hora; 503 com esse cabeçalho também é respeitado. Falhas concorrentes não encurtam uma pausa já estabelecida, e a mensagem mantém o motivo correto. Somente cliente, testes e documentação; sem alterações em endpoint, backend, banco, chaves ou APK. Resultados atuais e rollback na seção de continuidade de ANDROID-AUDIT-2026-11-26.md.
+
+## 26/11/2026 — auditoria Android em andamento
+
+Branch fix/android-consolidation-20261126, PR #221. Inventário, análise de impacto, recuperação do endpoint público Supabase, bloqueio de APK intermediário no workflow legado e ajustes de tema/toque documentados em [ANDROID-AUDIT-2026-11-26.md](./ANDROID-AUDIT-2026-11-26.md). Backend e dados sem alterações; Hatchable v674/v3, sem deploy. Testes locais Flutter bloqueados pela revisão automática; consultar resultados de CI antes de homologar. Rollback por revert.
+
 ## Regra permanente
 
 Toda alteração no Radar Promo Brasil DEVE produzir uma atualização documental na mesma tarefa. Não existe exceção para “mudança pequena”, hotfix, refatoração, ajuste visual, alteração de prompt, troca de configuração, mudança de cron ou correção emergencial. Se a alteração não mudar o comportamento documentado, registrar no changelog técnico que a documentação funcional foi revisada e não exigiu mudança, explicando o motivo.
@@ -122,3 +148,5 @@ Revisadas 25 áreas de radar-promo-blog. Corrigidos OAuth, posse de inscrições
 ## 02/12/2026 — continuidade do site e candidato de feed
 
 Corrigida conversão de centavos para reais na fronteira do site, preservado contrato legado e preparado filtro multiloja global. Adicionadas páginas de contato/privacidade condicionadas aos dados reais do responsável e check:launch. Candidato Supabase v4 e snapshot integral v3 versionados; implantação rejeitada pela revisão automática por falta de autorização explícita para substituir endpoint de produção. Feed efetivo v3; Hatchable v674. Consulta read-only Lomadee confirmou uma amostra, sem gravar preços ou disparar publicações. Lockfile principal atualizou ws 8.21.3 para 8.23.1 após aviso de segurança. Testes: site 27+21; principal 261+3; npm audit sem vulnerabilidades nos dois checkouts. Ver CONTINUIDADE-SITE-2026-12-02.md para arquivos, testes, riscos, recuperação e pendências.
+
+02/12/2026 — correção da fidelidade visual concluída no código e testada:113Flutter/266Node/3e2e, npm audit0; APK0.4.1+7 compilado em d4fb9576, assinado com a identidade original e publicado em v0.4.1-teste no repositório de distribuição. Download sem login/tamanho/SHA256 verificados no run46856834693. Evidências e limitações em ANDROID-DESIGN-FIEL-2026-12-02.md. Gatilho pontual retirado; sem deploy ou mudança de dados/segredos. Validação em aparelho e integral das25auditorias permanecem pendentes.

@@ -1,0 +1,36 @@
+{
+  "file": "Radar_Promo_Ofertas_0.4.0_arm64_teste.apk",
+  "bytes": 83037002,
+  "sha256": "d495985881b152641a183025084ad1289523b37ffb7eede59a4a8f1c67dd2fdb",
+  "certificate_sha256": "c5f6176299c7cf0775050e36c84c1ac54e605a22b3d1c687f1ef541729fcd5a4",
+  "abis": [
+    "arm64-v8a"
+  ],
+  "build_mode": "debug test, original preserved signature",
+  "real_device_installation_tested": false,
+  "package": "br.com.radarpromo.radar_promo_ofertas",
+  "versionName": "0.4.0",
+  "versionCode": 6,
+  "minSdk": 24,
+  "targetSdk": 36,
+  "debuggable": "true",
+  "testOnly": "false",
+  "usesCleartextTraffic": "false",
+  "permissions": [
+    "android.permission.INTERNET",
+    "android.permission.POST_NOTIFICATIONS",
+    "br.com.radarpromo.radar_promo_ofertas.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+  ],
+  "build_commit": "bd9421b8b32697cd6d1aa0ef4ad156f6e9558078",
+  "build_run": 46655709975,
+  "artifact_id": 15491874819,
+  "source_archive_sha256": "e52004fd38ba585622a8005d91d1aec4ed8c8f3586b8290a7c0cf90eafcf921f",
+  "flutter_tests_passed": 107,
+  "node_tests_passed": 259,
+  "e2e_tests_passed": 3,
+  "input_zip_sha256": "a97e6bcf13665e9a00718450826dbc769100b110e88af7f66af06e70e30c8a49",
+  "native_libraries_aligned_16k": true,
+  "public_download_verified": true,
+  "distribution_run": 46657132437,
+  "release_url": "https://github.com/emersongabriel29-pixel/radar-promo-ofertas-apk/releases/tag/v0.4.0-teste"
+}

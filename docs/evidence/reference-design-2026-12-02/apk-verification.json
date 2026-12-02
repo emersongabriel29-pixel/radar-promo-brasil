@@ -1,0 +1,25 @@
+{
+  "versionName": "0.4.1",
+  "versionCode": 7,
+  "package": "br.com.radarpromo.radar_promo_ofertas",
+  "minSdk": 24,
+  "targetSdk": 36,
+  "signature_sha256": "c5f6176299c7cf0775050e36c84c1ac54e605a22b3d1c687f1ef541729fcd5a4",
+  "bytes": 83498280,
+  "sha256": "c9c97e3f0863c9f9c0a604adb4007b5b6c50045d7fcbf58dfbc90894dabc6e78",
+  "mode": "debug test signed with preserved original identity",
+  "device_installation_validated": false,
+  "native_libraries_16kb_aligned": true,
+  "source_build_info": "mode=debug-for-local-signing\nd4fb9576356d8eff85a4306f71d37fc1c7b54d2f\n",
+  "permissions": [
+    {
+      "@android:name": "android.permission.INTERNET"
+    },
+    {
+      "@android:name": "android.permission.POST_NOTIFICATIONS"
+    },
+    {
+      "@android:name": "br.com.radarpromo.radar_promo_ofertas.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    }
+  ]
+}
