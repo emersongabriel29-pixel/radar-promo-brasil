@@ -1,6 +1,6 @@
 # Controle de mudanças e documentação obrigatória
 
-Correção de fidelidade ao design enviado (02/12): [referência, impacto e validação](./ANDROID-DESIGN-FIEL-2026-12-02.md). Código em validação, sem novo APK.
+Correção de fidelidade ao design enviado (02/12): [referência, impacto e validação](./ANDROID-DESIGN-FIEL-2026-12-02.md). Design aplicado e APK0.4.1+7 de teste publicado;113Flutter/266Node/3e2e e download sem login aprovados. Instalação em aparelho pendente.
 
 Integração Android do ZIP em01/12/2026: APK0.4.0/code6 publicado e download público/checksum verificados;107Flutter/259Node/3e2e aprovados. Alertas por loja, cupons pessoais e diretório informativo; backend e assinatura mantidos. [Impacto, testes e entrega](./ANDROID-INTEGRACAO-ZIP-2026-12-01.md).
 
@@ -148,3 +148,5 @@ Revisadas 25 áreas de radar-promo-blog. Corrigidos OAuth, posse de inscrições
 ## 02/12/2026 — continuidade do site e candidato de feed
 
 Corrigida conversão de centavos para reais na fronteira do site, preservado contrato legado e preparado filtro multiloja global. Adicionadas páginas de contato/privacidade condicionadas aos dados reais do responsável e check:launch. Candidato Supabase v4 e snapshot integral v3 versionados; implantação rejeitada pela revisão automática por falta de autorização explícita para substituir endpoint de produção. Feed efetivo v3; Hatchable v674. Consulta read-only Lomadee confirmou uma amostra, sem gravar preços ou disparar publicações. Lockfile principal atualizou ws 8.21.3 para 8.23.1 após aviso de segurança. Testes: site 27+21; principal 261+3; npm audit sem vulnerabilidades nos dois checkouts. Ver CONTINUIDADE-SITE-2026-12-02.md para arquivos, testes, riscos, recuperação e pendências.
+
+02/12/2026 — correção da fidelidade visual concluída no código e testada:113Flutter/266Node/3e2e, npm audit0; APK0.4.1+7 compilado em d4fb9576, assinado com a identidade original e publicado em v0.4.1-teste no repositório de distribuição. Download sem login/tamanho/SHA256 verificados no run46856834693. Evidências e limitações em ANDROID-DESIGN-FIEL-2026-12-02.md. Gatilho pontual retirado; sem deploy ou mudança de dados/segredos. Validação em aparelho e integral das25auditorias permanecem pendentes.
