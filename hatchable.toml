@@ -194,71 +194,86 @@ required = false
 default = "false"
 description = "Ativa o consumo de descoberta externa Lomadee somente após validação manual do piloto."
 
-[[cron]]
-path = "/api/jobs/hourly"
-schedule = "0 * * * *"
-
-[[cron]]
-path = "/api/jobs/shopee"
-schedule = "0 * * * *"
-
-[[cron]]
-path = "/api/jobs/ai-enrichment"
-schedule = "30 * * * *"
-
-[[cron]]
-path = "/api/jobs/lomadee"
-schedule = "15 * * * *"
-
-[[cron]]
-path = "/api/jobs/aliexpress"
-schedule = "25 * * * *"
-
-[[cron]]
-path = "/api/jobs/aliexpress-review"
-schedule = "45 * * * *"
-
-[[cron]]
-path = "/api/jobs/telegram"
-schedule = "0 * * * *"
-
-# Telegram dispatch uses the Free-plan hourly cron plus one central batch wake-up; never one-shot per offer.
-
-# WhatsApp channel publishing remains disabled pending explicit authorization.
-
-[[cron]]
-path = "/api/jobs/autopilot"
-schedule = "5 * * * *"
-
-[[cron]]
-path = "/api/jobs/extension-autopublish"
-schedule = "50 * * * *"
-
-[[cron]]
-path = "/api/jobs/social"
-schedule = "10 */8 * * *"
-
-[[cron]]
-path = "/api/jobs/api-health"
-schedule = "30 */4 * * *"
-
-[[cron]]
-path = "/api/jobs/lomadee-discovery-queue"
-schedule = "20 */6 * * *"
-
-# Hourly bounded batches replace one-shot chaining and respect the Free scheduler budget.
-[[cron]]
-path = "/api/jobs/lomadee-link-queue"
-schedule = "40 * * * *"
-
-[[cron]]
-path = "/api/jobs/extension-offers-resolve-queue"
-schedule = "50 * * * *"
-# Persisted ingestion batches resume in bounded recurring runs, never one-shot per offer.
-[[cron]]
-path = "/api/jobs/ingestion"
-schedule = "35 * * * *"
-
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/hourly"
+# schedule = "0 * * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/shopee"
+# schedule = "0 * * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/ai-enrichment"
+# schedule = "30 * * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/lomadee"
+# schedule = "15 * * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/aliexpress"
+# schedule = "25 * * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/aliexpress-review"
+# schedule = "45 * * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/telegram"
+# schedule = "0 * * * *"
+# 
+# # Telegram dispatch uses the Free-plan hourly cron plus one central batch wake-up; never one-shot per offer.
+# 
+# # WhatsApp channel publishing remains disabled pending explicit authorization.
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/autopilot"
+# schedule = "5 * * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/extension-autopublish"
+# schedule = "50 * * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/social"
+# schedule = "10 */8 * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/api-health"
+# schedule = "30 */4 * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/lomadee-discovery-queue"
+# schedule = "20 */6 * * *"
+# 
+# # Hourly bounded batches replace one-shot chaining and respect the Free scheduler budget.
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/lomadee-link-queue"
+# schedule = "40 * * * *"
+# 
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/extension-offers-resolve-queue"
+# schedule = "50 * * * *"
+# # Persisted ingestion batches resume in bounded recurring runs, never one-shot per offer.
+# PAUSADO EM 2026-12-03 — bloco original preservado como comentário para reativação.
+# [[cron]]
+# path = "/api/jobs/ingestion"
+# schedule = "35 * * * *"
+# 
 [[config]]
 name = "supabase_db_enabled"
 required = false
@@ -275,3 +290,9 @@ description = "URL HTTPS da ponte privada do banco Supabase; usada somente no se
 name = "SUPABASE_DB_BRIDGE_SECRET"
 required = false
 description = "Segredo HMAC compartilhado entre Hatchable e Supabase Edge Function. Gere com 32 bytes aleatórios; nunca enviar pelo chat ou gravar no GitHub."
+
+
+[[secret]]
+name = "RADAR_OFFERS_FEED_TOKEN"
+required = false
+description = "Token Bearer exclusivo para leitura autenticada do feed público de ofertas pelo projeto Radar Promo Ofertas. Configure o mesmo valor no Setup dos dois projetos; nunca grave o valor no código ou GitHub."

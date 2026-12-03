@@ -1,0 +1,73 @@
+BACKUP DE RECUPERAÇÃO — cron jobs originais do Hatchable antes da pausa de 03/12/2026.
+Arquivo preservado em diretório de documentação não servido como asset público.
+
+BACKUP REVERSÍVEL — agendamentos removidos temporariamente de hatchable.toml em 2026-12-03.
+Restaurar os blocos abaixo em hatchable.toml e fazer deploy para reativar.
+
+[[cron]]
+path = "/api/jobs/hourly"
+schedule = "0 * * * *"
+
+[[cron]]
+path = "/api/jobs/shopee"
+schedule = "0 * * * *"
+
+[[cron]]
+path = "/api/jobs/ai-enrichment"
+schedule = "30 * * * *"
+
+[[cron]]
+path = "/api/jobs/lomadee"
+schedule = "15 * * * *"
+
+[[cron]]
+path = "/api/jobs/aliexpress"
+schedule = "25 * * * *"
+
+[[cron]]
+path = "/api/jobs/aliexpress-review"
+schedule = "45 * * * *"
+
+[[cron]]
+path = "/api/jobs/telegram"
+schedule = "0 * * * *"
+
+# Telegram dispatch uses the Free-plan hourly cron plus one central batch wake-up; never one-shot per offer.
+
+# WhatsApp channel publishing remains disabled pending explicit authorization.
+
+[[cron]]
+path = "/api/jobs/autopilot"
+schedule = "5 * * * *"
+
+[[cron]]
+path = "/api/jobs/extension-autopublish"
+schedule = "50 * * * *"
+
+[[cron]]
+path = "/api/jobs/social"
+schedule = "10 */8 * * *"
+
+[[cron]]
+path = "/api/jobs/api-health"
+schedule = "30 */4 * * *"
+
+[[cron]]
+path = "/api/jobs/lomadee-discovery-queue"
+schedule = "20 */6 * * *"
+
+# Hourly bounded batches replace one-shot chaining and respect the Free scheduler budget.
+[[cron]]
+path = "/api/jobs/lomadee-link-queue"
+schedule = "40 * * * *"
+
+[[cron]]
+path = "/api/jobs/extension-offers-resolve-queue"
+schedule = "50 * * * *"
+# Persisted ingestion batches resume in bounded recurring runs, never one-shot per offer.
+[[cron]]
+path = "/api/jobs/ingestion"
+schedule = "35 * * * *"
+Agendamentos adicionais removidos temporariamente em 2026-12-03:
+api/jobs/lomadee-reconcile.js: export const schedule = '0 * * * *';
+api/jobs/mercadolivre-notifications.js: export const schedule = '0 * * * *';

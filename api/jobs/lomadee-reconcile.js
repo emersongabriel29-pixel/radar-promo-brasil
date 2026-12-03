@@ -3,7 +3,8 @@ import { message as promoMessage, offerScore } from 'lib/automation.js';
 import { getLomadeeActiveLinks, listLomadeeRows, lomadeeGet, lomadeeProductPrices, normalizeLomadeeProductUrl } from 'lib/lomadee-api.js';
 
 export const access = 'scheduler';
-export const schedule = '0 * * * *';
+// schedule pausado em 2026-12-03; restaurar somente após autorização.
+// export const schedule = '0 * * * *';
 export const methods = ['POST'];
 
 const clean = (value, max = 220) => String(value ?? '').trim().slice(0, max);
