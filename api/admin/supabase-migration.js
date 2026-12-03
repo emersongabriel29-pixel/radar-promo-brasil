@@ -83,7 +83,7 @@ export default async function handler(req, res) {
     if (!MIGRATION_ENABLED) {
       return res.status(410).json({ ok: false, code: 'MIGRATION_DISABLED' });
     }
-    if (action !== 'run' || body.confirm !== MIGRATION_CONFIRMATION) {
+    if (!['run', 'probe'].includes(action) || body.confirm !== MIGRATION_CONFIRMATION) {
       return res.status(400).json({ ok: false, code: 'MIGRATION_CONFIRMATION_REQUIRED' });
     }
 
@@ -91,6 +91,22 @@ export default async function handler(req, res) {
     const config = MIGRATION_TABLES[tableName];
     if (!config) {
       return res.status(400).json({ ok: false, code: 'MIGRATION_TABLE_NOT_ALLOWED' });
+    }
+
+    if (action === 'probe') {
+      const payload = await readBatch(tableName, config, 2, 0);
+      const probe = await supabaseDb.query(
+        "SELECT jsonb_typeof($1::jsonb) AS json_type, CASE WHEN jsonb_typeof($1::jsonb)='array' THEN jsonb_array_length($1::jsonb) ELSE NULL END AS array_length",
+        [payload]
+      );
+      return res.json({
+        ok: true,
+        table: tableName,
+        payloadBytes: new TextEncoder().encode(payload).length,
+        payloadPrefix: payload.slice(0, 2),
+        jsonType: probe.rows?.[0]?.json_type || null,
+        arrayLength: probe.rows?.[0]?.array_length ?? null
+      });
     }
 
     const maxBatches = integer(body.maxBatches, 1, 1, MAX_BATCHES_PER_CALL);
