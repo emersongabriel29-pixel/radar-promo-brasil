@@ -8,7 +8,7 @@ import {
   MIGRATION_CONFIRMATION,
   MIGRATION_ENABLED,
   MIGRATION_TABLES,
-  buildUpsertSql,
+  buildBatchSql,
   isAllowedRunId
 } from 'lib/supabase-migration.js';
 
@@ -155,15 +155,14 @@ export default async function handler(req, res) {
         break;
       }
 
-      const upsert = await supabaseDb.query(buildUpsertSql(tableName), [payload]);
-      const affected = Number(upsert.rowCount ?? upsert.rows?.length ?? 0);
-      const inserted = (upsert.rows || []).reduce((sum, row) => sum + (Number(row.inserted) || 0), 0);
+      const upsert = await supabaseDb.query(buildBatchSql(tableName), [payload, runId, tableName, offset, rows.length]);
+      const summary = upsert.rows?.[0] || {};
+      const affected = Number(summary.affected_rows || 0);
+      const inserted = Number(summary.inserted_rows || 0);
       const updated = Math.max(0, affected - inserted);
-
-      await supabaseDb.query(
-        'INSERT INTO private.radar_full_migration_batches(run_id, table_name, source_offset, source_rows, inserted_rows, payload_md5) VALUES($1,$2,$3,$4,$5,md5($6::text))',
-        [runId, tableName, offset, rows.length, inserted, payload]
-      );
+      if (Number(summary.checkpoint_rows || 0) !== 1) {
+        throw Object.assign(new Error('MIGRATION_CHECKPOINT_NOT_RECORDED'), { code: 'MIGRATION_CHECKPOINT_NOT_RECORDED' });
+      }
 
       batches.push({
         offset,
