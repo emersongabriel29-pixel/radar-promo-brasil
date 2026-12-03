@@ -96,7 +96,7 @@ export default async function handler(req, res) {
     if (action === 'probe') {
       const payload = await readBatch(tableName, config, 2, 0);
       const probe = await supabaseDb.query(
-        "SELECT jsonb_typeof($1::jsonb) AS json_type, CASE WHEN jsonb_typeof($1::jsonb)='array' THEN jsonb_array_length($1::jsonb) ELSE NULL END AS array_length",
+        "SELECT jsonb_typeof(($1::jsonb #>> '{}')::jsonb) AS json_type, CASE WHEN jsonb_typeof(($1::jsonb #>> '{}')::jsonb)='array' THEN jsonb_array_length(($1::jsonb #>> '{}')::jsonb) ELSE NULL END AS array_length",
         [payload]
       );
       return res.json({
