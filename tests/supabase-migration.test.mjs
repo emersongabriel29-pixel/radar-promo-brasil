@@ -4,6 +4,7 @@ import {
   ALLOWED_RUN_IDS,
   MAX_PAYLOAD_BYTES,
   MIGRATION_TABLES,
+  buildBatchSql,
   buildUpsertSql,
   isAllowedRunId
 } from '../lib/supabase-migration.js';
@@ -35,4 +36,13 @@ test('all migration columns are represented in the allowlist', () => {
   assert.equal(MIGRATION_TABLES.offers.columns.length, 40);
   assert.equal(MIGRATION_TABLES.affiliate_discovery_items.columns.length, 26);
   assert.ok(MAX_PAYLOAD_BYTES > 0 && MAX_PAYLOAD_BYTES < 1_000_000);
+});
+
+
+test('batch upsert and checkpoint are atomic in one SQL statement', () => {
+  const sql = buildBatchSql('offers');
+  assert.match(sql, /^WITH upserted AS/);
+  assert.match(sql, /INSERT INTO private\.radar_full_migration_batches/);
+  assert.match(sql, /checkpoint_rows/);
+  assert.match(sql, /md5\(\$1::text\)/);
 });
