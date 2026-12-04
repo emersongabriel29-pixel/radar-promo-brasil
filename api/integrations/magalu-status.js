@@ -1,4 +1,5 @@
-import { config, db } from 'hatchable';
+import { config } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 import { magaluToken } from 'lib/direct-connectors.js';
 
 export const access = 'member';
@@ -6,6 +7,22 @@ export const methods = ['GET', 'POST'];
 
 async function accountFor(member) {
   return (await db.query("SELECT id FROM accounts WHERE owner_member_id=$1 AND status='ACTIVE' LIMIT 1", [String(member.id)])).rows[0];
+}
+const fromB64 = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+async function tenantFor(accountId) {
+  const row=(await db.query("SELECT credentials_enc,nonce FROM marketplace_api_credentials WHERE account_id=$1 AND marketplace='MAGALU' LIMIT 1",[accountId])).rows[0];
+  if(!row)return '';
+  const candidates=[String(await config.get('API_CREDENTIALS_MASTER_KEY')||''),String(await config.get('CONNECTOR_ENCRYPTION_KEY')||'')].filter((value,index,array)=>value.length>=32&&array.indexOf(value)===index);
+  for(const raw of candidates){
+    try{
+      const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw+'|radar-marketplace-credentials|'+accountId+'|MAGALU'));
+      const key=await crypto.subtle.importKey('raw',digest,{name:'AES-GCM'},false,['decrypt']);
+      const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(row.nonce)},key,fromB64(row.credentials_enc));
+      const credentials=JSON.parse(new TextDecoder().decode(plain));
+      return String(credentials.tenantId||'').trim();
+    }catch{}
+  }
+  throw Object.assign(new Error('Não foi possível abrir as credenciais Magalu existentes. Verifique as chaves mestras do Radar.'),{status:412});
 }
 
 export default async function handler(req, res) {
@@ -17,7 +34,7 @@ export default async function handler(req, res) {
     const connected = row?.status === 'ACTIVE';
     const apiFailed = Boolean(row?.lastError);
     const requestedScopes = String(await config.get('MAGALU_SCOPES') || 'open:portfolio-skus-seller:read open:portfolio-prices-seller:read open:portfolio-stocks-seller:read').split(/\s+/).filter(Boolean);
-    const tenantId = String(await config.get('MAGALU_TENANT_ID') || '').trim();
+    const tenantId = await tenantFor(account.id) || String(await config.get('MAGALU_TENANT_ID') || '').trim();
     if (req.method === 'GET') {
       return res.json({
         provider: 'MAGALU',
@@ -39,7 +56,7 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido.' });
     if (String(req.body?.action || 'test') !== 'test') return res.status(400).json({ error: 'Ação inválida. Use test.' });
     if (!tenantId) {
-      const message = 'O OAuth está conectado, mas falta configurar MAGALU_TENANT_ID nos segredos do projeto. A API de produtos precisa do cabeçalho X-Tenant-Id; informe o tenant autorizado no ID Magalu antes de repetir o teste.';
+      const message = 'O OAuth está conectado, mas falta o Tenant ID da conta seller. Abra Integrações > Magalu > Atualizar chaves API e informe o Tenant ID no campo próprio; o Radar o armazenará criptografado por conta. A API de produtos exige o cabeçalho X-Tenant-Id. Não use Client ID, API Key ID ou número de pedido como Tenant ID.';
       await db.query("UPDATE marketplace_connections SET last_error=$1,updated_at=now() WHERE account_id=$2 AND marketplace='MAGALU'", [message, account.id]);
       return res.status(412).json({ provider: 'MAGALU', status: 'API_TEST_BLOCKED_CONFIGURATION', connectionStatus: 'CONNECTED', apiStatus: 'NOT_TESTED', requiredConfiguration: 'MAGALU_TENANT_ID', requiredHeader: 'X-Tenant-Id', oauthRefresh: 'NOT_ATTEMPTED', error: message, publicationEnabled: false });
     }

@@ -1,4 +1,4 @@
-import { db } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 
 export const access='member';
 export const methods=['POST'];
@@ -25,7 +25,7 @@ export default async function(req,res){
     if(original.protocol!=='https:')return res.status(400).json({error:'Use um link HTTPS.'});
     const marketplace=identify(original.hostname.toLowerCase());
     if(!marketplace)return res.status(400).json({error:'Link não reconhecido por nenhuma loja cadastrada.'});
-    if(marketplace==='MERCADO_LIVRE')return res.status(412).json({error:'Conversão automática desativada: use o link de afiliado original gerado no portal oficial do Mercado Livre, sem modificar parâmetros. Acompanhe vendas e comissões no painel oficial.',marketplace,conversionDisabled:true});
+    if(marketplace==='MERCADO_LIVRE')return res.status(412).json({error:'A API pública de desenvolvedores do Mercado Livre não documenta um endpoint para criar links do Programa de Afiliados. Para não gerar links sem crédito de comissão, crie o link no portal oficial e cole aqui o link gerado; o Radar não adiciona parâmetros presumidos nem usa cookies de sessão.',marketplace,conversionDisabled:true,officialAffiliatePortal:'https://www.mercadolivre.com.br/l/afiliados-gerar-link',officialInstructions:'https://www.mercadolivre.com.br/l/afiliados-gere-seus-links'});
     const a=(await db.query('SELECT id FROM accounts WHERE owner_member_id=$1',[String(req.member.id)])).rows[0];
     if(!a)return res.status(412).json({error:'Abra as configurações da conta primeiro.'});
     const rule=(await db.query('SELECT * FROM marketplace_rules WHERE account_id=$1 AND marketplace=$2',[a.id,marketplace])).rows[0];
