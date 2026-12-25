@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { db } from 'hatchable';
 import { moneyCents } from 'lib/validation.js';
+import { priceHistorySummary } from 'lib/price-history.js';
 // Manual observations do not update promotional copy or authorize publication.
 export const access = 'member';
 export const methods = ['GET','POST'];
@@ -15,6 +16,11 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     const offerId = String(req.query?.offerId || '').trim();
     if (!offerId) return res.status(400).json({ error: 'offerId é obrigatório.' });
+    if (String(req.query?.summary || '') === '1') {
+      const summary = await priceHistorySummary(aid, offerId);
+      if (!summary) return res.status(404).json({ error: 'Oferta não encontrada.' });
+      return res.json(summary);
+    }
     const r = await db.query('SELECT price, original_price, captured_at, source_type, source_reference, verified_at FROM offer_price_history WHERE account_id=$1 AND offer_id=$2 ORDER BY captured_at DESC LIMIT 180', [aid, offerId]);
     return res.json({ history: r.rows || [] });
   }

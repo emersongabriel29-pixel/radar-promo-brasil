@@ -296,3 +296,9 @@ description = "Segredo HMAC compartilhado entre Hatchable e Supabase Edge Functi
 name = "RADAR_OFFERS_FEED_TOKEN"
 required = false
 description = "Token Bearer exclusivo para leitura autenticada do feed público de ofertas pelo projeto Radar Promo Ofertas. Configure o mesmo valor no Setup dos dois projetos; nunca grave o valor no código ou GitHub."
+
+# Histórico de preços próprio do Radar: snapshot diário gratuito dos preços
+# já presentes em offers (sem API externa). 09:17 UTC = 06:17 America/Sao_Paulo.
+[[cron]]
+path = "/api/jobs/price-history-snapshot"
+schedule = "17 9 * * *"
