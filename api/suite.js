@@ -14,7 +14,7 @@ const STORES=['AMAZON','SHOPEE','MERCADO_LIVRE','SHEIN','ALIEXPRESS','MAGALU','C
 
 async function snapshot(a){
   const q=await Promise.all([
-    db.query('SELECT marketplace,affiliate_tag AS "affiliateTag",subid_template AS "subidTemplate",conversion_endpoint AS "conversionEndpoint",status FROM marketplace_rules WHERE account_id=$1 ORDER BY marketplace',[a.id]),
+    db.query('SELECT marketplace,affiliate_tag AS "affiliateTag",subid_template AS "subidTemplate",conversion_endpoint AS "conversionEndpoint",social_profile_url AS "socialProfileUrl",status FROM marketplace_rules WHERE account_id=$1 ORDER BY marketplace',[a.id]),
     db.query("SELECT id,name,phone_number AS \"phoneNumber\",provider,external_id AS \"externalId\",priority,status,last_seen_at AS \"lastSeenAt\",failure_count AS \"failureCount\",last_dispatched_at AS \"lastDispatchedAt\",last_dispatch_sequence AS \"lastDispatchSequence\",interval_seconds AS \"intervalSeconds\",last_verified_at AS \"lastVerifiedAt\",group_messaging_supported AS \"groupMessagingSupported\" FROM whatsapp_connections WHERE account_id=$1 AND status<>'ARCHIVED' ORDER BY last_dispatch_sequence,priority,created_at,id",[a.id]),
     db.query('SELECT * FROM storefront_settings WHERE account_id=$1',[a.id]),
     db.query('SELECT network,status,external_id AS "externalId" FROM social_connections WHERE account_id=$1 ORDER BY network',[a.id]),
@@ -45,7 +45,9 @@ export default async function(req,res){
     }else if(req.method==='PUT'&&b.entity==='marketplace'){
       if(!STORES.includes(b.marketplace))return res.status(400).json({error:'Loja inválida.'});
       if(!['PENDING','ACTIVE','PAUSED'].includes(b.status||'PENDING')||b.conversionEndpoint&&!httpsUrl(b.conversionEndpoint))return res.status(400).json({error:'Informe status válido, identificação de afiliado e endpoint HTTPS quando utilizado.'});
-      await db.query("UPDATE marketplace_rules SET affiliate_tag=$1,subid_template=$2,conversion_endpoint=$3,status='PENDING',updated_at=now() WHERE account_id=$4 AND marketplace=$5",[text(b.affiliateTag,200),text(b.subidTemplate,200)||'{group}',text(b.conversionEndpoint,1000),a.id,b.marketplace]);
+      const socialProfileUrl=text(b.socialProfileUrl,500);
+      if(b.marketplace==='MERCADO_LIVRE'&&socialProfileUrl){let profile;try{profile=new URL(socialProfileUrl)}catch{return res.status(400).json({error:'URL de perfil social inválida.'})}if(profile.protocol!=='https:'||profile.hostname!=='www.mercadolivre.com.br'||!/^\/social\/[A-Za-z0-9._-]+\/?$/.test(profile.pathname)||profile.search||profile.hash||profile.username||profile.password||profile.port)return res.status(400).json({error:'Informe somente o link HTTPS do seu perfil social do Mercado Livre (/social/...).'})}
+      await db.query("UPDATE marketplace_rules SET affiliate_tag=$1,subid_template=CASE WHEN $5='MERCADO_LIVRE' THEN '' ELSE $2 END,conversion_endpoint=CASE WHEN $5='MERCADO_LIVRE' THEN '' ELSE $3 END,social_profile_url=CASE WHEN $5='MERCADO_LIVRE' THEN $6 ELSE social_profile_url END,status='PENDING',updated_at=now() WHERE account_id=$4 AND marketplace=$5",[text(b.affiliateTag,200),text(b.subidTemplate,200)||'{group}',text(b.conversionEndpoint,1000),a.id,b.marketplace,socialProfileUrl]);
     }else if(req.method==='PUT'&&b.entity==='storefront'){
       if(b.primaryColor&&!colorValue(b.primaryColor))return res.status(400).json({error:'Use uma cor hexadecimal válida.'});
       const collshpUrl=text(b.collshpUrl,500);

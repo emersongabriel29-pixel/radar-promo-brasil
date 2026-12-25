@@ -1,5 +1,37 @@
 # Controle de mudanças e documentação obrigatória
 
+## Continuidade do site público — 02/12/2026
+
+Ver CONTINUIDADE-SITE-2026-12-02.md. Conversão centavos/reais corrigida no site e candidato de filtro global v4 testado. Implantação do feed foi rejeitada pela revisão automática e exige autorização explícita; versão efetiva continua v3. Testes: site 27 de código/API e 21 de navegador; principal 261 e três. Sem mensagens reais, atualização de histórico ou deploy Hatchable. Rascunho documental; divergências anteriores preservadas.
+
+## APK integrado ao ZIP — 01/12/2026
+
+APK0.4.0/code6 de teste publicado com assinatura original;107Flutter/259Node/3e2e aprovados, download público e SHA256 verificados. Código bd9421b8, documentação 5c90700a; distribuição v0.4.0-teste no radar-promo-ofertas-apk. Relatório: ANDROID-INTEGRACAO-ZIP-2026-12-01.md. Sem deploy/backend/banco/credenciais alterados; versão de teste, instalação em aparelho pendente. Documento novo espelhado byte a byte; índices anteriores preservados, sem sincronização bidirecional automática.
+
+## Auditoria do site público — 01/12/2026
+
+Ver AUDITORIA-SITE-2026-12-01.md neste diretório. Revisadas 25 áreas; 20 testes de código/API, 18 de navegador e cinco de regras Firestore aprovados localmente; npm audit sem vulnerabilidades conhecidas. Relatório e referências são rascunhos privados, sem deploy. Login/push reais, preços atuais, domínio, privacidade e operação continuam pendentes de homologação. Preservadas as diferenças anteriores destes espelhos com o GitHub.
+
+## Site público externo — 01/12/2026
+
+O repositório radar-promo-blog foi definido como interface para visitantes, consumindo o feed Supabase existente. Consulte SITE-PUBLICO-2026-12-01.md neste diretório. Integração de leitura testada; lançamento público, preços atualizados, login/push e auditoria de dependências pendentes. Nenhum deploy do painel nesta tarefa. Preservadas as divergências documentais anteriores com o GitHub.
+
+APK de teste0.3.2+5 gerado por solicitação explícita posterior: run45970410330 aprovado, assinatura original preservada e verificada;83.201.166bytes. Download/checksum/limitações em APK-TESTE-0.3.2-2026-11-27.md. Gatilho pontual retirado; auditorias comuns continuam sem APK automático. Não é homologação das25auditorias ou release definitivo.
+
+Continuidade27/11 verificada: código b815134, fonte0.3.2+5, chave existente recuperada/validada localmente e guard de release sem fallback debug. Flutter99/Node259/e2e3, recursos e verificações Gradle aprovados; acessibilidade ampliada e preço anterior corrigido. Resultados atuais em ANDROID-25-EXECUCAO-INTEGRAL.md. Sem APK ou deploy; quota429 permanece.
+
+## Execução integral das 25 áreas Android
+
+Tema, navegação, busca, cupons, catálogo real na mesma função Supabase v3, responsividade e evidências de widgets. Código 4e4c957 aprovado: Flutter99/Node259/e2e3/aapt2. Matriz em ANDROID-25-EXECUCAO-INTEGRAL.md; 18 parciais,5 aguardando validação,2 bloqueadas. Hatchable v674/v3 sem deploy; documentação apenas. Nenhum APK novo.
+
+## Continuidade — 26/11/2026
+
+Corrigidos Retry-After em data HTTP/503 e prazos longos, além da preservação de favoritos ilegíveis. Código f7542f8, PR #221: 69 testes Flutter e CI geral aprovados. Sem APK, deploy ou mutação de dados de produção. Evidências em ANDROID-AUDIT-2026-11-26.md.
+
+## 26/11/2026 — auditoria Android no PR #221
+
+Correções Flutter, recuperação do feed Supabase, recursos de launcher e testes registrados em ANDROID-AUDIT-2026-11-26.md. Nenhuma mutação de banco, alteração de segredo, publicação de ofertas/mensagens ou APK intermediário. Atualizações documentais salvas em rascunho; sem deploy Hatchable. Preservadas as demais entradas deste documento.
+
 ## Regra permanente
 
 Toda alteração no Radar Promo Brasil DEVE produzir uma atualização documental na mesma tarefa. Não existe exceção para “mudança pequena”, hotfix, refatoração, ajuste visual, alteração de prompt, troca de configuração, mudança de cron ou correção emergencial. Se a alteração não mudar o comportamento documentado, registrar no changelog técnico que a documentação funcional foi revisada e não exigiu mudança, explicando o motivo.
@@ -117,3 +149,18 @@ Remediação 08/11: contratos AliExpress, proteção de medicamentos em todos os
 
 
 | 2026-11-12 | Bloqueio global de medicamentos e quarentena de roteamento por categoria | product-safety 1.3.0, classifier 1.6.0, Lomadee link queue, elegibilidade universal, promoção legacy Telegram, painel BLOCKED_SAFETY/BLOCKED_ROUTING | Dry-run Hatchable ok=true, 0 erros/avisos; 75 ofertas medicamentosas rejeitadas, 86 publicações pendentes em BLOCKED_SAFETY; 38 publicações incompatíveis em BLOCKED_ROUTING; cinco classificações corrigidas; 10 publicações medicamentosas já enviadas preservadas como PUBLISHED | PR #200, branch codex/safety-routing-fixes-20261112; testes ampliados em lib/category-classifier.test.js | draft v669 → proposta v670 | CI npm test, npm audit e Playwright E2E aprovados; PR #200 merged em 8e33ea41130beedf59f8fb24d69a61abb19ff66d; Hatchable v670 LIVE; CI build/npm test/npm audit/Playwright E2E aprovados; smoke test pós-deploy bloqueado por HTTP 429 usage_limit (quota mensal de banco 2,0h); nenhum worker ou mensagem externa acionado |
+
+| 2026-11-16 | Preparação de URLs assinadas no feed para o aplicativo independente | api/public/offers-feed.js, lib/feed-images.js e documentação | Fonte original consultada: 10.360 ofertas preservadas; testes CI pendentes; execução Hatchable bloqueada por quota | PR 202, commit de código desta rodada | WIP sobre v671; sem novo deploy neste registro | Correção preparada; consultar adendo final de implantação |
+
+
+## Comunidade Android — 17/11/2026
+
+Código b4991b7; 10 testes Flutter, 258 unitários e 6 de navegador aprovados. Sete arquivos de código equivalentes no WIP. Publicação bloqueada pela revisão automática de aprovação; Radar v672 e Ofertas v2 preservadas. Nenhum APK. Detalhes em COMUNIDADE-ANDROID-2026-11-17.md.
+
+| 2026-11-20 | Publicação específica autorizada da comunidade Android | Ofertas v3; sete arquivos de código e documentação privada | Dry-run zero erros; manifesto equivalente ao GitHub; CIs 44226053359 e 44226053347 aprovadas; leituras pós-deploy 429 usage_limit | Código b4991b7; HEAD anterior d6b82af; commit documental desta publicação | Ofertas v3 live; Radar v672 preservado | Sem APK; quota, visibilidade personal, push e homologação real pendentes; ver DEPLOY-OFERTAS-V3-2026-11-20.md |
+
+| 2026-11-20 | APK de teste expressamente solicitado e entregue | Flutter ARM64 0.3.0+3 | Actions 44727253742, 10 testes e assinatura/launcher aprovados; hash local igual ao CI | Fonte 72d07d9; commit documental 82ca19dfa1c04a281db361c713d4d9be65824643 | Ofertas v3 e Radar v672 preservados | Arquivo entregue; integração real e aparelho não homologados |
+
+| 2026-11-20 | Conclusão da auditoria completa do aplicativo e regressões corrigidas | 30 áreas; filtro ID, versão nativa, preços/datas, categorias, privacidade e fonte ampliada | Fonte a132abd: Flutter 44732326516 (15 testes + build debug); web 44732326723 (260 unitários, 6 navegador, build/audit sem vulnerabilidades reportadas); dry-run original zero erros/avisos | a132abde3475a0c4a05f3a28563761de458d6263; commit documental desta conclusão | Radar v672 e Ofertas v3 preservados; filtro ID preparado no WIP | Reprovado para produção: API429, visibilidade, migração parcial, assinatura/push e homologação pendentes; APK instalado não alterado |
+
+| 2026-11-20 | APK 0.3.1+4 entregue com assinatura persistente local | Fonte c050315; documentação 908980c | Actions 44792133980 e verificação v2/v3 aprovadas | v672/v3 preservadas | Sem teste físico; push/exclusão/moderação e backend online pendentes |

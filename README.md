@@ -60,3 +60,8 @@ O diagnóstico `/api/readiness` verifica a configuração da conta e a confirma�
 ## Documentação oficial
 
 Consulte [`docs/INDICE.md`](docs/INDICE.md) para arquitetura, inventário de rotas, banco de dados, integrações, IA Gemini, operação, auditoria e matriz de testes. A auditoria datada deve ser preferida a documentos históricos. Toda mudança exige atualização documental na mesma tarefa.
+
+## Variáveis e segurança (reconciliado do Hatchable em 2026-12-25)
+
+- Variáveis citadas na versão do Hatchable: `N8N_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN_1`.
+- Vínculos e chaves são por conta; a chave do n8n é derivada por conta e nunca deve ser exposta em código, commit ou log.

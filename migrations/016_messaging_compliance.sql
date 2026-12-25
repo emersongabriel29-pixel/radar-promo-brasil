@@ -17,4 +17,3 @@ CREATE INDEX IF NOT EXISTS idx_messaging_compliance_account_time
   ON messaging_compliance_events(account_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messaging_compliance_decision
   ON messaging_compliance_events(account_id,decision,created_at DESC);
-

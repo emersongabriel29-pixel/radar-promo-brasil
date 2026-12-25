@@ -39,4 +39,3 @@ CREATE TABLE IF NOT EXISTS social_posts (
 
 CREATE INDEX IF NOT EXISTS idx_social_posts_due ON social_posts(status,scheduled_at,next_attempt_at);
 CREATE INDEX IF NOT EXISTS idx_social_posts_account_time ON social_posts(account_id,created_at DESC);
-

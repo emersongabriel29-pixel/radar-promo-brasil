@@ -46,3 +46,39 @@ Hatchable, com comparação de hash/diff dos arquivos tocados ao final. Se um
 lado falhar, não declarar sincronizado; corrigir ou registrar o bloqueio exato.
 Divergências pré-existentes devem ser reconciliadas sem sobrescrever trabalho
 válido de nenhum lado. Sem segredos em commits ou documentação.
+
+## Reconciliação completa — 25/12/2026
+
+Auditoria por hash SHA-256: Hatchable 377 arquivos, GitHub 563; 229 idênticos,
+90 diferentes (58 só formatação/fim de linha, 32 conteúdo real), 58 só no
+Hatchable (documentação/evidências em `lib/documentation/` e 2 em
+`public/docs/`) e 244 só no GitHub.
+
+Resolução sem perda: documentação do Hatchable foi para o GitHub; correções de
+produção do Hatchable prevaleceram; endurecimentos do GitHub (assets externos
+das páginas, anti-SSRF com pinning, limites do social-autopilot preservando
+geração manual, dry-run estrito do telegram-tick mantendo a delegação ao
+escalonador central) foram para o Hatchable; merges manuais em README, bridge,
+readiness, media, social-autopilot, telegram-tick, inicio e radar.css.
+`api/jobs/lomadee-link-queue.js` já estava idêntico nos dois lados
+(21.605 bytes) e não foi tocado.
+
+Exceções justificadas que permanecem diferentes ou só de um lado:
+- Só GitHub, fora dos caminhos do Hatchable: `.codex/`, `docs/`, `tests/`,
+  `extension/`, `.github/`, `supabase/`, `prototypes/`, `hatchable/`,
+  `scripts/`, `workers/` e arquivos de raiz do repositório.
+- Migrações só do GitHub com numeração duplicada cujo efeito já existe no
+  Hatchable sob outro número: não reenviadas para não reexecutar SQL.
+- `package.json`: GitHub guarda scripts/deps do ambiente local/CI; Hatchable
+  mantém o mínimo de produção.
+- `lib/category-classifier.test.js`, `lib/package.json` e
+  `lib/supabase/database.types.ts`: teste/tipos do repositório, fora da produção.
+- CSP estrita do GitHub ainda não implantada: páginas antigas com inline
+  quebrariam; `lib/security.js` ficou com a CSP atual de produção nos dois
+  lados até a migração CSP completa.
+- Branches `codex/cupom-radar-prototype` e
+  `codex/radar-video-ia-runway-20261018` permanecem isoladas, sem merge.
+- `lib/media.js`, `lib/monitoring.js` e `lib/network-guard.js`: o pinning
+  anti-SSRF com `node:https`/`node:dns` só roda no standalone do GitHub; o
+  runtime do Hatchable (isolated-vm, web standards) rejeita esses built-ins
+  no dry-run de deploy, então produção mantém as versões web (`fetch`).
