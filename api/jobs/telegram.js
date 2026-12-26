@@ -10,6 +10,8 @@ import { claimWindowSize } from 'lib/queue-core.js';
 import { classifyTelegramDeliveryError, TELEGRAM_MAX_ATTEMPTS } from 'lib/telegram-core.js';
 import { runQueueWatchdog } from 'lib/queue-health.js';
 import { trackingUrl, applyTrackingToMessage, DEFAULT_ORIGIN } from 'lib/tracking-link.js';
+import { loadPilotConfig } from 'lib/pilot.js';
+import { filterByDestinationDayCap, parsePilotConfig, pilotTurnLimit } from 'lib/pilot-core.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -49,7 +51,7 @@ async function claimBatch(accountId, ids) {
   }
 }
 
-async function processAccount(accountId, settings, {deadline=Date.now()+50000}={}) {
+async function processAccount(accountId, settings, {deadline=Date.now()+50000,pilot=parsePilotConfig()}={}) {
   const result = { accountId, claimedTurn: true, source: null, processed: 0, published: 0, failed: 0, unconfirmed: 0, skipped: 0, deferred: 0, legacyPromoted: 0 };
   const runQuery = async (stage, sql, params) => {
     try { return await db.query(sql, params); }
@@ -102,7 +104,14 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
   // elegibilidade Fase 1 só dentro da janela e detalhes pesados só para os
   // IDs já selecionados. Item fora da janela entra nos próximos turnos;
   // vencido sai pela expiração de 48h, sem despejo de preço velho.
-  const batchLimit = Math.max(1,Math.min(100,Math.floor(Number(settings.batch_size)||20)));
+  // Modo piloto seguro (Frente A): religar não dispara a rajada de ~14 —
+  // o turno entrega no máximo o teto do piloto (padrão 2) e cada destino
+  // no máximo o teto diário do piloto (padrão 2/dia, America/Sao_Paulo).
+  // "live" (opt-in explícito) restaura o batch_size configurado.
+  const batchLimit = Math.max(1,pilotTurnLimit(settings.batch_size,pilot));
+  const pilotDailyCapSql = pilot.mode==='pilot'
+    ? `AND (SELECT count(*) FROM publications pub WHERE pub.account_id=p.account_id AND pub.group_id=p.group_id AND pub.status='PUBLISHED' AND pub.published_at >= (date_trunc('day',now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')) < ${pilot.maxPerDestinationDay}`
+    : '';
   const windowSize = claimWindowSize(batchLimit);
   const windowCte = `
     WITH window_rows AS (
@@ -113,6 +122,7 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
         AND g0.status='ACTIVE' AND g0.platform='TELEGRAM' AND NULLIF(trim(g0.external_id),'') IS NOT NULL
       WHERE p.account_id=$1 AND p.status IN ('READY','RETRY')
         AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now())
+        ${pilotDailyCapSql}
       ORDER BY p.priority DESC,p.created_at ASC
       LIMIT $2
     )`;
@@ -140,7 +150,7 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
     const item = config[source] && typeof config[source] === 'object' ? config[source] : {};
     if (item.enabled === false || !available.has(source)) { result.skipped++; continue; }
     const sourceBatch = Math.max(1,Math.min(100,Math.floor(Number(item.batchSize)||Number(settings.batch_size)||20)));
-    const limit = Math.min(Number(settings.batch_size)||20,sourceBatch);
+    const limit = Math.min(Number(settings.batch_size)||20,sourceBatch,batchLimit);
     // Fase 1: só IDs elegíveis da fonte dentro da janela limitada.
     const candidateIds = (await runQuery('candidates', windowCte + `
       SELECT p.id
@@ -210,6 +220,23 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
     return result;
   }
 
+  // Teto diário do piloto também dentro do turno: duas entregas ao mesmo
+  // destino não furam o cap quando ele já entregou cap-1 hoje.
+  if (pilot.mode==='pilot' && rows.length) {
+    const groupIds=[...new Set(rows.map(row=>row.groupId))];
+    const delivered=(await runQuery('pilotDeliveredToday',`
+      SELECT group_id,count(*)::int AS delivered FROM publications
+      WHERE account_id=$1 AND group_id=ANY($2::text[]) AND status='PUBLISHED'
+        AND published_at >= (date_trunc('day',now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')
+      GROUP BY group_id`,[accountId,groupIds])).rows;
+    const before=rows.length;
+    rows=filterByDestinationDayCap(rows,Object.fromEntries(delivered.map(row=>[row.group_id,row.delivered])),pilot);
+    result.skipped+=before-rows.length;
+    if(!rows.length){
+      await runQuery('markPilotCapped',"UPDATE publication_scheduler_settings SET last_source=$2,last_result=$3::jsonb,updated_at=now() WHERE account_id=$1",[accountId,selected,JSON.stringify({status:'PILOT_CAPPED',reason:'DESTINATION_DAY_CAP',source:selected})]);
+      return result;
+    }
+  }
   const tokens = new Map();
   for (const connection of connections) {
     try { tokens.set(connection.id,await configuredBotToken(connection.secretSlot,accountId)); }
@@ -294,7 +321,9 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
       result.failed++;
     }
     // Telegram groups are rate-limited to roughly 20 messages/minute; keep a 3.1s gap per message.
-    if (itemIndex<rows.length-1&&Date.now()+23100<deadline) await wait(3100);
+    // No piloto, o espaçamento mínimo configurado (padrão 10s) vale entre mensagens do turno.
+    const spacingMs=pilot.mode==='pilot'?pilot.messageSpacingSeconds*1000:3100;
+    if (itemIndex<rows.length-1&&Date.now()+20000+spacingMs<deadline) await wait(spacingMs);
   }
 
   const interval = selectedConfig?.intervalMinutes == null ? Number(settings.interval_minutes)||10 : Math.max(1,Math.min(1440,Number(selectedConfig.intervalMinutes)||Number(settings.interval_minutes)||10));
@@ -312,6 +341,25 @@ export default async function handler(req,res) {
   const totals={accounts:0,turns:0,processed:0,published:0,failed:0,unconfirmed:0,skipped:0,legacyPromoted:0,deferred:0,results:[]};
   const deadline=Date.now()+50000;
   try {
+    // Dry-run real (Frente A): testar a fila sem publicar. Nenhuma escrita,
+    // nenhum claim, nenhum envio — só a prévia do que o turno entregaria.
+    const pilot=await loadPilotConfig();
+    totals.pilot={mode:pilot.mode,maxPerTurn:pilot.maxPerTurn,maxPerDestinationDay:pilot.maxPerDestinationDay,minArmDelayMinutes:pilot.minArmDelayMinutes,messageSpacingSeconds:pilot.messageSpacingSeconds};
+    if (req.body?.dryRun===true || pilot.mode==='dry-run') {
+      const preview=(await db.query(`
+        SELECT count(*)::int AS total
+        FROM publications p
+        JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id
+        WHERE p.status IN ('READY','RETRY')
+          AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now())
+          AND g.status='ACTIVE' AND g.platform='TELEGRAM'
+          AND NULLIF(trim(g.external_id),'') IS NOT NULL
+          AND ${eligiblePublication}
+      `)).rows[0];
+      const queuedAvailable=Number(preview?.total||0);
+      return res.json({ok:true,dryRun:true,sideEffects:false,pilot:totals.pilot,queuedAvailable,
+        wouldDeliverThisTurn:Math.min(queuedAvailable,pilot.maxPerTurn),published:0});
+    }
     await db.query(`
       INSERT INTO publication_scheduler_settings(account_id)
       SELECT DISTINCT g.account_id
@@ -332,7 +380,7 @@ export default async function handler(req,res) {
       if(!claimed)continue;
       totals.turns++;
       try{
-        const result=await processAccount(row.account_id,claimed,{deadline});
+        const result=await processAccount(row.account_id,claimed,{deadline,pilot});
         totals.accounts++;totals.processed+=result.processed;totals.published+=result.published;totals.failed+=result.failed;totals.unconfirmed+=result.unconfirmed;totals.skipped+=result.skipped;totals.legacyPromoted+=result.legacyPromoted;totals.deferred+=result.deferred||0;
         totals.results.push(result);
       }catch(error){

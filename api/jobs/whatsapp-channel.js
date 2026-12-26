@@ -5,12 +5,27 @@ import { sendWhatsAppChannelText } from 'lib/whatsapp-channel.js';
 import { cacheOfferImage } from 'lib/offer-images.js';
 import { formatPromo } from 'lib/promo-message.js';
 import { trackingUrl, applyTrackingToMessage } from 'lib/tracking-link.js';
+import { loadPilotConfig } from 'lib/pilot.js';
+import { pilotTurnLimit } from 'lib/pilot-core.js';
+import { WHATSAPP_CHANNEL_ENABLED_CONFIG } from 'lib/whatsapp-destination-core.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
 const clean = (value, max = 300) => String(value ?? '').trim().slice(0, max);
 
 export default async function(req, res) {
+  // Alinhamento GROUP × CHANNEL (Frente A): este entregador só atende
+  // CHANNEL e só roda com o flag do canal ligado (produtor usa a mesma
+  // regra); GROUP é entregue pela ponte n8n. Sem flag, nada é claimado.
+  // Modo piloto limita o turno; dry-run é prévia sem claim/envio.
+  const pilot = await loadPilotConfig();
+  let channelEnabled = false;
+  try { channelEnabled = String(await config.get(WHATSAPP_CHANNEL_ENABLED_CONFIG) ?? '').trim().toLowerCase() === 'true'; } catch {}
+  const dryRun = req.body?.dryRun === true || pilot.mode === 'dry-run';
+  if (!channelEnabled && !dryRun) {
+    return res.json({ processed: 0, published: 0, failed: 0, unconfirmed: 0, waitingConnection: 0, channelEnabled: false, reason: 'CHANNEL_NOT_ENABLED' });
+  }
+  const turnLimit = Math.max(1, pilotTurnLimit(14, pilot));
   const origin = String(await config.get('public_app_url') || 'https://radar-promo-brasil.hatchable.site').replace(/\/$/, '');
   const rows = (await db.query(`
     SELECT p.id, p.content_type AS "contentType", p.account_id AS "accountId",
@@ -32,8 +47,11 @@ export default async function(req, res) {
       AND NULLIF(trim(g.external_id),'') IS NOT NULL
       AND ${eligiblePublication}
     ORDER BY ${publicationPrioritySql('p','o','d')} DESC,p.created_at
-    LIMIT 14
+    LIMIT ${turnLimit}
   `)).rows;
+  if (dryRun) {
+    return res.json({ dryRun: true, sideEffects: false, channelEnabled, pilot: { mode: pilot.mode, maxPerTurn: pilot.maxPerTurn }, wouldDeliverThisTurn: rows.length, processed: 0, published: 0, failed: 0, unconfirmed: 0, waitingConnection: 0 });
+  }
   let processed = 0, published = 0, failed = 0, unconfirmed = 0, waitingConnection = 0;
   for (const item of rows) {
     const claim = await claimPublication(db, item.id, item.accountId);

@@ -1,5 +1,6 @@
 import { config, db } from 'hatchable';
 import { getQueueHealth } from 'lib/queue-health.js';
+import { getStorageQuota } from 'lib/data-limits.js';
 
 export const access='member';
 export const methods=['GET'];
@@ -69,8 +70,19 @@ export default async function(req,res){
   // Fila vazia/sem elegíveis = IDLE saudável, sem alerta falso.
   let queueHealth=null;
   try{queueHealth=await getQueueHealth(db,a);}catch{queueHealth={state:'UNKNOWN',alert:false,reasons:['QUEUE_HEALTH_CHECK_FAILED']};}
+  // Limites gratuitos + frescor do backup (frente B, 2026-12-26): medição
+  // somente leitura, fora do cálculo de prontidão operacional. Alerta antes
+  // do teto de tabelas/storage e quando não há backup completo recente.
+  let storageQuota=null,backupStatus=null;
+  try{storageQuota=await getStorageQuota(db);}catch{storageQuota={status:'UNKNOWN',alerts:[{code:'QUOTA_CHECK_FAILED'}]};}
+  try{
+    const last=(await db.query("SELECT id,bytes,created_at AS \"createdAt\" FROM operational_backups WHERE account_id=$1 AND sha256<>'' ORDER BY created_at DESC LIMIT 1",[a])).rows[0]||null;
+    const running=(await db.query("SELECT count(*)::int AS n FROM operational_backups WHERE account_id=$1 AND sha256=''",[a])).rows[0].n;
+    const ageHours=last?Math.round((Date.now()-new Date(last.createdAt))/360000)/10:null;
+    backupStatus={lastComplete:last,ageHours,running,alert:!last||ageHours>48,retention:'14 diários + 4 semanais (preview)'};
+  }catch{backupStatus={lastComplete:null,ageHours:null,running:0,alert:true,retention:'14 diários + 4 semanais (preview)'};}
   return res.json({
-    queueHealth,
+    queueHealth,storageQuota,backupStatus,
     status:coreReady===core.length?'OPERATIONAL':'SETUP_REQUIRED',
     productionReady:coreReady===core.length,
     verificationScope:'ACCOUNT_CONFIGURATION_AND_RECENT_DELIVERY',

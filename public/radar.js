@@ -350,18 +350,17 @@ function offerRow(o) {
     (o.status === "APPROVED" ? "live" : "") +
     '">' +
     (LABEL[o.status] || o.status) +
-    '</span>' + (o.classificationStatus === 'REVIEW' ? ' <span class="pill warn">Classificação pendente</span>' : '') + '</div><div class="price">' +
+    '</span>' + (o.classificationStatus === 'REVIEW' ? ' <span class="pill warn">Fora do fluxo automático · classificação incerta</span>' : '') + '</div><div class="price">' +
     brl(o.currentPrice) +
     (o.originalPrice
       ? ' <del class="muted">' + brl(o.originalPrice) + "</del>"
       : "") +
     (o.discountPercent ? " · " + o.discountPercent + "% OFF" : "") +
     '</div></div><div class="actions">' +
-    (o.classificationStatus === 'REVIEW' && ["PENDING", "APPROVED"].includes(o.status)
-      ? "<button class=\"btn green\" data-action=\"reviewOffer('" + o.id + "')\">" + (o.status === "APPROVED" ? "Revisar e liberar fila" : "Classificar e aprovar") + "</button>"
-      : o.status === "PENDING"
-        ? "<button class=\"btn green\" data-action=\"status('offer','" + o.id + "','APPROVED')\">Aprovar</button>"
-        : "") +
+    // Modelo automático (2026-12-26): sem botão de aprovação humana na tela.
+    // Seleção é por ranking + preço oficial ≤24h; humano só como override
+    // nomeado no backend (PUT api/data.js), fora do fluxo normal.
+    "" +
     '<button class="btn dark" data-action="prepare(\'' +
     o.id +
     "')\">Preparar envio</button><button class=\"btn danger\" data-action=\"removeItem('offer','" +
@@ -392,14 +391,20 @@ function dashboard() {
       (D.suite.telegramConnections || []).filter(function (x) {
         return x.status === "ACTIVE";
       }).length,
-    operationOn =
+    operationConfigured =
       active > 0 &&
       usableGroups > 0 &&
       validatedMarketplaces > 0 &&
-      activeConnections > 0;
+      activeConnections > 0,
+    // Não há flag de coleta/publicação no readiness: a Central não pode
+    // afirmar operação 24/7. Coleta e publicação seguem desligadas até
+    // ordem nova de religamento (crons de coleta/publicação inativos).
+    operationStateLabel = operationConfigured
+      ? "Configurado · coleta e publicação desligadas"
+      : "Em configuração · coleta e publicação desligadas";
   return (
     '<section class="hero"><div><div class="eyebrow eyebrow-highlight">RESUMO DA OPERAÇÃO</div><h2>Ofertas e destinos em um só lugar.</h2><p>Seleção automática por ranking, sem avaliação humana. Acompanhe Telegram, WhatsApp (recolhido), Site e App, e confira a fila. Coleta e publicação seguem desligadas até ordem nova.</p><div class="actions"><button type=\"button\" id=\"create-promotion\" class=\"btn\" data-action=\"show(\'offers\')\">Ver ofertas</button><button type="button" id="configure-monitor" class="btn secondary" data-action="show(\'monitoring\')">Configurar monitor</button></div></div><div class="pulsebox"><div class="pulse"><span>Motor de automação</span><i class="dot"></i></div><strong>' +
-    (operationOn ? "24/7 ativo" : "Em configuração") +
+    operationStateLabel +
     "</strong><small>" +
     active +
     " monitor(es) · " +
@@ -555,9 +560,11 @@ function mode(code, title, text, target) {
     "</h3><p>" +
     text +
     '</p><div class="state"><b class="' +
-    (ready ? "" : "muted") +
+    (ready && target !== "site" && target !== "app" ? "" : "muted") +
     '">' +
-    (ready ? "Configurado" : "Configuração necessária") +
+    (target === "site" || target === "app"
+      ? "Somente leitura · ver estado real"
+      : ready ? "Configurado" : "Configuração necessária") +
     '</b><button class="btn secondary" data-action="show(\'' +
     target +
     "')\">Abrir</button></div></div>"
@@ -645,20 +652,20 @@ function cloneView() {
       "Copiar e importar ofertas",
       "Cole uma mensagem promocional ou importe dados públicos. Revise preço, imagem e link oficial; toda oferta começa pendente e nada é publicado automaticamente.",
     ) +
-    '<div class="card csp-margin-top-12px"><h3>Fluxo recomendado</h3><div class="steps"><div class="step"><i>01</i><b>Cole a mensagem ou link</b></div><div class="step"><i>02</i><b>Revise preço, imagem e afiliado</b></div><div class="step"><i>03</i><b>Aprove e confirme preço oficial</b></div><div class="step"><i>04</i><b>Escolha o destino e o horário</b></div></div><div class="actions csp-margin-top-12px"><button class="btn secondary" type="button" data-action="show(\'offers\')">Revisar ofertas</button><button class="btn secondary" type="button" data-action="show(\'publishing\')">Abrir filas e horários</button></div></div>' +
+    '<div class="card csp-margin-top-12px"><h3>Fluxo recomendado</h3><div class="steps"><div class="step"><i>01</i><b>Cole a mensagem ou link</b></div><div class="step"><i>02</i><b>Confira preço, imagem e afiliado</b></div><div class="step"><i>03</i><b>Seleção automática por ranking e preço oficial ≤24h</b></div><div class="step"><i>04</i><b>Destinos e fila seguem as regras configuradas</b></div></div><div class="actions csp-margin-top-12px"><button class="btn secondary" type="button" data-action="show(\'offers\')">Ver ofertas</button><button class="btn secondary" type="button" data-action="show(\'publishing\')">Abrir filas e horários</button></div></div>' +
     '<div class="grid two"><div class="card"><h3>Importar página pública</h3><p class="muted">Cole o link de um produto ou de uma página pública da sua vitrine. O Radar tentará ler título, imagem e preço publicado nos metadados; revise tudo antes de criar o rascunho.</p><div class="field"><label for="magaluCloneUrl">URL pública do produto ou da vitrine</label><input class="input" id="magaluCloneUrl" type="url" maxlength="2000" placeholder="https://www.magazinevoce.com.br/..."></div><button class="btn csp-margin-top-12px" type="button" data-action="inspectMagaluClone()">Ler página pública</button><div id="magaluCloneResult" class="callout csp-hidden csp-margin-top-12px" role="status"></div></div><div class="card"><h3>O que o modo clone faz</h3><div class="steps">' +
-    ["Lê metadados públicos", "Preserva a URL original", "Pede o link de afiliado", "Cria rascunho pendente", "Aguarda revisão"]
+    ["Lê metadados públicos", "Preserva a URL original", "Pede o link de afiliado", "Cria rascunho pendente", "Aguarda seleção automática"]
       .map(function (x, i) {
         return '<div class="step"><i>0' + (i + 1) + "</i><b>" + x + "</b></div>";
       }).join("") +
     '</div><div class="callout csp-margin-top-15px">O link de afiliado e a comissão não são validados pela simples leitura da página. Para comissão, cole o link gerado no Parceiro Magalu. Nada será publicado automaticamente.</div><p><a href="https://www.magazinevoce.com.br/" target="_blank" rel="noopener noreferrer">Abrir Magazine Você ↗</a></p></div></div>' +
     '<section class="section"><div class="sectionhead"><div><h2>Outras opções do Modo Clone</h2><p>Atalhos para os fluxos existentes. Testes não publicam ofertas.</p></div></div><div class="grid two">' +
     '<div class="card"><h3>Espelhamento inteligente 24h</h3><p class="muted">Abra os monitores e confira fontes, status e captura. A captura depende da fonte e das permissões configuradas.</p><button class="btn secondary" type="button" data-action="show(\'monitoring\')">Abrir monitoramento</button></div>' +
-    '<div class="card"><h3>Validar links SHEIN em lote</h3><p class="muted">Cole uma mensagem e valide os links sem salvar; se desejar, crie rascunhos pendentes para revisão.</p><button class="btn secondary" type="button" data-action="openSheinTools()">Abrir ferramentas SHEIN</button></div>' +
+    '<div class="card"><h3>Validar links SHEIN em lote</h3><p class="muted">Cole uma mensagem e valide os links sem salvar; se desejar, crie rascunhos pendentes para o fluxo automático.</p><button class="btn secondary" type="button" data-action="openSheinTools()">Abrir ferramentas SHEIN</button></div>' +
     '<div class="card"><h3>Importar vitrine Collshp</h3><p class="muted">Lê os produtos públicos da sua vitrine. Os links retornados são candidatos e não têm comissão verificada.</p><label for="collshpCloneUrl">URL pública da vitrine</label><input class="input" id="collshpCloneUrl" type="url" maxlength="500" value="https://collshp.com/emersongabriel291295?view=storefront" placeholder="https://collshp.com/sua-vitrine"><button class="btn secondary csp-margin-top-12px" type="button" data-action="inspectCollshpClone(this)">Ler vitrine</button><div id="collshpCloneResult" class="callout csp-hidden csp-margin-top-12px" role="status"></div></div>' +
     '<div class="card"><h3>Importador universal de links</h3><p class="muted">Reconhece convites WhatsApp/Telegram, vitrines e links de produto/afiliado. Grupos ficam pausados até que a conexão autorizada seja validada. Nenhuma mensagem é enviada.</p><label for="universalCloneUrl">Cole qualquer link de origem</label><input class="input" id="universalCloneUrl" type="url" maxlength="2000" placeholder="https://chat.whatsapp.com/... ou https://t.me/..."><button class="btn csp-margin-top-12px" type="button" data-action="inspectUniversalClone(this)">Analisar link</button><div id="universalCloneResult" class="callout csp-hidden csp-margin-top-12px" role="status"></div></div>' +
     '<div class="card"><h3>Clone sob demanda</h3><p class="muted">Analise um link, revise os dados e prepare uma oferta manualmente. A conversão só é considerada afiliada quando confirmada pelo programa oficial.</p><button class="btn secondary" type="button" data-action="show(\'quick\')">Abrir criação rápida</button></div>' +
-    '<div class="card"><h3>Modo Copiador de mensagens</h3><p class="muted">Cole uma mensagem de oferta para extrair título, preços, cupom e link de origem. O Radar prepara um rascunho para revisão; não publica nada automaticamente.</p><div class="field"><label for="copierText">Mensagem copiada</label><textarea class="input" id="copierText" rows="7" maxlength="6000" placeholder="Cole aqui o texto da oferta, incluindo preços e links..."></textarea></div><div class="field"><label for="copierAffiliateUrl">Link oficial de afiliado</label><input class="input" id="copierAffiliateUrl" type="url" maxlength="1200" placeholder="Cole o link gerado pelo programa oficial"></div><button class="btn csp-margin-top-12px" type="button" data-action="parseCopierMessage()">Analisar e preparar rascunho</button><div id="copierResult" class="callout csp-hidden csp-margin-top-12px" role="status"></div></div><div class="card"><h3>Fila e agendamento</h3><p class="muted">Organize rascunhos aprovados, horários, intervalos e prioridade. O envio real depende do conector e do destino validados.</p><button class="btn secondary" type="button" data-action="show(\'publishing\')">Abrir filas e agendamento</button></div></div></section>'
+    '<div class="card"><h3>Modo Copiador de mensagens</h3><p class="muted">Cole uma mensagem de oferta para extrair título, preços, cupom e link de origem. O Radar prepara um rascunho pendente; a seleção é automática por ranking e nada é publicado com coleta/publicação desligadas.</p><div class="field"><label for="copierText">Mensagem copiada</label><textarea class="input" id="copierText" rows="7" maxlength="6000" placeholder="Cole aqui o texto da oferta, incluindo preços e links..."></textarea></div><div class="field"><label for="copierAffiliateUrl">Link oficial de afiliado</label><input class="input" id="copierAffiliateUrl" type="url" maxlength="1200" placeholder="Cole o link gerado pelo programa oficial"></div><button class="btn csp-margin-top-12px" type="button" data-action="parseCopierMessage()">Analisar e preparar rascunho</button><div id="copierResult" class="callout csp-hidden csp-margin-top-12px" role="status"></div></div><div class="card"><h3>Fila e agendamento</h3><p class="muted">Acompanhe ofertas selecionadas automaticamente, horários, intervalos e prioridade. O envio real depende do conector e do destino validados.</p><button class="btn secondary" type="button" data-action="show(\'publishing\')">Abrir filas e agendamento</button></div></div></section>'
   );
 }
 var lastUniversalCloneInspection = null;
@@ -1575,8 +1582,8 @@ function integrations() {
     integration(
       "ML",
       "Mercado Livre",
-      "Produtos e OAuth preparados; teste real depende da credencial.",
-      "Preparado",
+      "Fonte conectada, mas sem coletor: contribui zero ofertas e fica fora do piloto até existir coletor com preço oficial e link de afiliado no fluxo automático.",
+      "Contribuição zero · sem coletor",
       "connectMercadoLivre()",
     ) +
     integration(
@@ -1959,7 +1966,7 @@ async function runCurator() {
       return Number(b.score || 0) - Number(a.score || 0);
     });
     if (!items.length) {
-      box.innerHTML = '<div class="empty">Nenhuma oferta aprovada para avaliar. Aprove primeiro as ofertas que já foram revisadas.</div>';
+      box.innerHTML = '<div class="empty">Nenhuma oferta aprovada para avaliar. A aprovação é automática por ranking com preço oficial ≤24h; sem coleta ligada, nada novo entra.</div>';
       return;
     }
     box.innerHTML =
@@ -2572,7 +2579,7 @@ function messageTemplatesView() {
     return '<article class="card csp-margin-top-12px"><div class="sectionhead"><div><h3>' + esc(item.name) + '</h3><p class="muted">' + (item.isActive ? 'Ativo' : 'Pausado') + ' · atualizado em ' + esc(item.updatedAt ? new Date(item.updatedAt).toLocaleString('pt-BR') : '—') + '</p></div><div class="actions"><button type="button" class="btn secondary" data-action="editMessageTemplate(\'' + esc(item.id) + '\')">Editar</button><button type="button" class="btn danger" data-action="deleteMessageTemplate(\'' + esc(item.id) + '\')">Excluir</button></div></div><pre class="template-preview">' + esc(item.body) + '</pre></article>';
   }).join('');
   return section('Modelos de mensagem', 'Crie modelos personalizados salvos no banco e isolados por conta. Eles não enviam nem publicam mensagens.', '+ Novo modelo', 'newMessageTemplate()') +
-    '<div class="grid two"><section class="card"><h3 id="message-template-form-title">Novo modelo</h3><form id="message-template-form" onsubmit="return false"><div class="field"><label for="message-template-name">Nome</label><input id="message-template-name" class="input" maxlength="80" required placeholder="Ex.: Oferta de eletrônicos"></div><div class="field csp-margin-top-12px"><label for="message-template-body">Texto do modelo</label><textarea id="message-template-body" class="input" rows="9" maxlength="3000" required placeholder="🔥 {{produto}} por {{preco}}&#10;Compre: {{link_afiliado}}"></textarea></div><p class="muted">Variáveis: {{produto}}, {{preco}}, {{preco_anterior}}, {{desconto}}, {{loja}}, {{link_afiliado}}, {{cupom}}, {{link_cupom}}, {{categoria}}.</p><label class="checkline"><input id="message-template-active" type="checkbox" checked> Modelo ativo</label><div class="actions csp-margin-top-12px"><button type="button" class="btn" data-action="saveMessageTemplate()">Salvar modelo</button><button type="button" class="btn secondary" data-action="previewSavedMessageTemplate()">Pré-visualizar</button><button type="button" class="btn secondary" data-action="resetMessageTemplateForm()">Limpar</button></div><div id="message-template-preview" class="callout csp-hidden csp-margin-top-12px" role="status"></div></form></section><section><h3>Modelos salvos (' + (D.messageTemplates || []).length + ')</h3>' + (rows || '<div class="empty"><b>Nenhum modelo personalizado</b><p>Crie um modelo à esquerda. Os modelos padrão do Radar continuam disponíveis na criação de ofertas.</p></div>') + '</section></div>';
+    '<div class="grid two"><section class="card"><h3 id="message-template-form-title">Novo modelo</h3><form id="message-template-form"><div class="field"><label for="message-template-name">Nome</label><input id="message-template-name" class="input" maxlength="80" required placeholder="Ex.: Oferta de eletrônicos"></div><div class="field csp-margin-top-12px"><label for="message-template-body">Texto do modelo</label><textarea id="message-template-body" class="input" rows="9" maxlength="3000" required placeholder="🔥 {{produto}} por {{preco}}&#10;Compre: {{link_afiliado}}"></textarea></div><p class="muted">Variáveis: {{produto}}, {{preco}}, {{preco_anterior}}, {{desconto}}, {{loja}}, {{link_afiliado}}, {{cupom}}, {{link_cupom}}, {{categoria}}.</p><label class="checkline"><input id="message-template-active" type="checkbox" checked> Modelo ativo</label><div class="actions csp-margin-top-12px"><button type="button" class="btn" data-action="saveMessageTemplate()">Salvar modelo</button><button type="button" class="btn secondary" data-action="previewSavedMessageTemplate()">Pré-visualizar</button><button type="button" class="btn secondary" data-action="resetMessageTemplateForm()">Limpar</button></div><div id="message-template-preview" class="callout csp-hidden csp-margin-top-12px" role="status"></div></form></section><section><h3>Modelos salvos (' + (D.messageTemplates || []).length + ')</h3>' + (rows || '<div class="empty"><b>Nenhum modelo personalizado</b><p>Crie um modelo à esquerda. Os modelos padrão do Radar continuam disponíveis na criação de ofertas.</p></div>') + '</section></div>';
 }
 function offerBuilderSettingsPanel() {
   return '<section class="card csp-margin-top-16px"><div class="sectionhead"><div><h3>Preferências do criador de ofertas</h3><p>Defina o modelo padrão, o tipo de oferta e como o Radar deve tratar os links.</p></div></div><div class="formgrid"><div class="field"><label for="ob-template">Modelo padrão</label><select id="ob-template" class="input"><option value="">Usar modelo automático do Radar</option></select></div><div class="field"><label for="ob-message-type">Tipo de oferta</label><select id="ob-message-type" class="input"><option value="PROMOTION">Oferta padrão</option><option value="FLASH">Oferta relâmpago</option><option value="COUPON">Oferta com cupom</option><option value="IMPORTED">Produto importado</option><option value="SOCIAL">Texto para redes sociais</option></select></div><div class="field"><label for="ob-link-mode">Modo de obtenção do link</label><select id="ob-link-mode" class="input"><option value="MANUAL">Manual — colar link oficial</option><option value="API">API — usar integração oficial</option><option value="AI">IA — assistência e análise</option></select></div><div class="field"><label for="ob-link-type">Tipo de link</label><select id="ob-link-type" class="input"><option value="AFFILIATE_REDIRECT">Link afiliado com redirecionador Radar</option><option value="OFFICIAL_SHORT">Link curto oficial da plataforma</option><option value="DIRECT_AFFILIATE">Link afiliado direto</option><option value="COUPON">Link de resgate de cupom</option><option value="PRODUCT">Link comum do produto (sem comissão garantida)</option></select></div></div><label class="checkline csp-margin-top-12px"><input type="checkbox" id="ob-ai-assist"> Permitir que a IA sugira, classifique e revise links e textos</label><div class="callout csp-margin-top-12px"><b>Segurança de afiliados:</b> a IA não inventa nem transforma URL em link com comissão. No modo API, o Radar só usa integrações oficiais habilitadas para a loja. Quando não houver API de afiliados validada, será necessário colar o link gerado no portal oficial.</div><div class="actions csp-margin-top-12px"><button class="btn" type="button" data-action="saveOfferBuilderSettings()">Salvar preferências</button><button class="btn secondary" type="button" data-action="loadOfferBuilderSettings()">Recarregar</button></div><div id="ob-settings-status" class="muted csp-margin-top-8px"></div></section>';
@@ -2664,8 +2671,8 @@ function previewSavedMessageTemplate() {
 
 function aiUsageView(){
   return '<div class="ai-usage-page">'+
-    '<section class="hero"><div><div class="eyebrow">GOVERNANÇA E EFICIÊNCIA</div><h2>Consumo de inteligência artificial</h2><p>Acompanhe chamadas, tokens, custos registrados, modelos utilizados e o estado do controle global do Gemini.</p></div></section>'+
-    '<div class="ai-usage-toolbar"><label>Período <select id="ai-usage-window" class="input" onchange="loadAIUsage()"><option value="24h">Últimas 24 horas</option><option value="7d" selected>Últimos 7 dias</option><option value="30d">Últimos 30 dias</option><option value="mtd">Este mês</option></select></label><button class="btn secondary" onclick="loadAIUsage()">Atualizar dados</button><span id="ai-usage-updated" class="muted">Buscando dados...</span></div>'+
+    '<section class="hero"><div><div class="eyebrow">GOVERNANÇA E EFICIÊNCIA</div><h2>Consumo de inteligência artificial</h2><p>Acompanhe chamadas, tokens, custos registrados, modelos utilizados e o estado do controle global do Gemini. Dados globais da operação: acesso restrito ao administrador.</p></div></section>'+
+    '<div class="ai-usage-toolbar"><label>Período <select id="ai-usage-window" class="input" data-change="loadAIUsage"><option value="24h">Últimas 24 horas</option><option value="7d" selected>Últimos 7 dias</option><option value="30d">Últimos 30 dias</option><option value="mtd">Este mês</option></select></label><button class="btn secondary" type="button" data-action="loadAIUsage()">Atualizar dados</button><span id="ai-usage-updated" class="muted">Buscando dados...</span></div>'+
     '<div id="ai-usage-status" class="ai-usage-status">Carregando controle do Gemini...</div>'+
     '<section class="card"><div class="sectionhead"><div><h2>Gemini API · Google</h2><p>Consumo direto, tokens, falhas e controle global de chamadas.</p></div></div><div id="ai-gemini-status" class="ai-usage-status">Carregando ledger do Gemini...</div><div id="ai-gemini-metrics" class="metrics"><div class="empty">Carregando chamadas do Gemini...</div></div><div class="ai-usage-grid"><div><h3>Chamadas ao longo do período</h3><div id="ai-gemini-series"></div></div><div><h3>Uso por modelo</h3><div id="ai-gemini-models"></div></div></div><div class="sectionhead"><div><h3>Finalidade das chamadas</h3></div></div><div id="ai-gemini-purposes"></div><p class="muted ai-usage-footnote">O ledger não armazena prompts, respostas nem chaves. O custo não é estimado sem preço oficial confirmado para o modelo e modalidade.</p></section>'+
     '<div id="ai-usage-metrics" class="metrics"><div class="empty">Carregando consumo real...</div></div>'+
@@ -4236,26 +4243,8 @@ async function status(entity, id, value) {
     toast(e.message);
   }
 }
-async function reviewOffer(id) {
-  var offer = off(id);
-  if (!offer) return;
-  var queued = D.publications.filter(function (p) { return p.offerId === id && ["READY", "RETRY"].includes(p.status); }).length;
-  var options = D.categories.map(function (c) { return '<option value="' + esc(c.id) + '" ' + (c.id === offer.categoryId ? 'selected' : '') + '>' + esc(c.name) + '</option>'; }).join('');
-  var warning = queued
-    ? '<div class="callout"><b>Atenção:</b> existem ' + queued + ' publicações prontas ou em nova tentativa para esta oferta. Ao confirmar a categoria e aprovar, elas poderão seguir pela fila, respeitando os horários e limites configurados.</div>'
-    : '<div class="callout">A oferta só poderá entrar no fluxo automático depois desta revisão e da validação comercial.</div>';
-  openModal('Revisar classificação', 'Confirme a categoria real do produto antes de liberar a oferta.', select('Categoria correta', 'categoryId', options) + warning, async function (event) {
-    event.preventDefault();
-    var categoryId = String(new FormData(event.target).get('categoryId') || '').trim();
-    if (!categoryId) return toast('Escolha uma categoria.');
-    try {
-      await call('PUT', { entity: 'offer', id: id, status: 'APPROVED', categoryId: categoryId });
-      closeModal();
-      show('offers');
-      toast('Classificação manual salva e oferta aprovada.');
-    } catch (error) { toast(error.message || 'Não foi possível revisar a oferta.'); }
-  });
-}
+// reviewOffer removida (2026-12-26): aprovação/classificação humana fora da
+// tela no modelo automático; override nomeado segue no PUT de api/data.js.
 async function removeItem(entity, id) {
   if (!confirm("Deseja realmente excluir?")) return;
   try {
@@ -4509,10 +4498,10 @@ async function loadMarketplaceStatus(){
   root.innerHTML=(data.items||[]).map(function(item){
    var fieldsArray=item.credentialFields||[],hasFields=fieldsArray.length>0;
    var manualOnly=['SHEIN','TEMU','CASAS_BAHIA','HOTMART','KABUM','AMERICANAS'].indexOf(item.id)!==-1;
-   var status=item.id==='MERCADOLIVRE'?(item.status==='CONNECTED'?'API conectada · afiliado separado':'Conta afiliada ≠ conexão API'):item.status==='CONNECTED'?'Conta autorizada':item.status==='VALIDATED'?'API testada com sucesso':item.status==='READ_ONLY_VALIDATED'?'Leitura validada · automação bloqueada':item.status==='ERROR'?'Falha na última validação':item.status==='PENDING_VALIDATION'?'Credenciais salvas · falta testar':item.id==='SHEIN'?'Fluxo manual · sem API pública confirmada':item.id==='TEMU'?'Fluxo manual · API de afiliados não confirmada':manualOnly?'API de afiliados não confirmada':hasFields?'Credenciais salvas · conexão não comprovada':'Não configurada';
-   var cls=(item.status==='VALIDATED'||item.status==='CONNECTED')?'live':item.status==='ERROR'?'danger':'warn';
+   var status=item.id==='MERCADOLIVRE'?(item.status==='CONNECTED'?'API conectada · contribuição zero (sem coletor)':'Sem coletor · contribuição zero'):item.status==='CONNECTED'?'Conta autorizada':item.status==='VALIDATED'?'API testada com sucesso':item.status==='READ_ONLY_VALIDATED'?'Leitura validada · automação bloqueada':item.status==='ERROR'?'Falha na última validação':item.status==='PENDING_VALIDATION'?'Credenciais salvas · falta testar':item.id==='SHEIN'?'Fluxo manual · sem API pública confirmada':item.id==='TEMU'?'Fluxo manual · API de afiliados não confirmada':manualOnly?'API de afiliados não confirmada':hasFields?'Credenciais salvas · conexão não comprovada':'Não configurada';
+   var cls=item.id==='MERCADOLIVRE'?'warn':(item.status==='VALIDATED'||item.status==='CONNECTED')?'live':item.status==='ERROR'?'danger':'warn';
    var nextStep=item.id==='MAGALU'?(item.status==='CONNECTED'?'Próximo: executar Testar OAuth + API seller.': 'Próximo: configurar Client ID/Secret OAuth, cadastrar callback, autorizar a conta e testar API seller.'):
-    item.id==='MERCADOLIVRE'?(item.status==='CONNECTED'?'Conta de afiliado separada da API: testar a conexão de leitura e validar o uso da API.':'Sua conta do Programa de Afiliados pode estar ativa. Este status verifica apenas a conexão OAuth do Radar; para pesquisar produtos pela API, conecte a conta do Mercado Livre aqui.'):
+    item.id==='MERCADOLIVRE'?'Fora do piloto: mesmo conectado, o Mercado Livre não tem coletor no Radar e contribui zero ofertas. Só entra quando houver coletor com preço oficial e link de afiliado no fluxo automático; conectar a API não liga coleta nem publicação.':
     item.id==='SHEIN'?'Próximo: importar link oficial criado no Centro de Afiliados; não há conexão automática confirmada.':item.id==='TEMU'?'Próximo: importar link/código do portal oficial de Afiliados Temu; rastreamento e comissão precisam ser confirmados no portal.':
     item.id==='CASAS_BAHIA'||item.id==='KABUM'?'Próximo: confirmar acesso a programa de afiliados; API de seller não equivale a API de afiliado.':
     item.id==='HOTMART'?'Próximo: identificar API/escopo oficial compatível com ofertas de afiliados antes de configurar.':
@@ -4543,8 +4532,8 @@ async function loadMarketplaceStatus(){
   (data.items||[]).forEach(function(item){
    var code=overviewCode[item.id],card=code?document.querySelector('.integration[data-integration-code="'+code+'"]'):null,pill=card&&card.querySelector('.pill');
    if(!pill)return;
-   var label=item.id==='MERCADOLIVRE'?(item.status==='CONNECTED'?'API conectada':'Afiliado configurado · API separada'):item.id==='SHEIN'?'Fluxo manual':item.id==='MAGALU'&&item.status==='CONNECTED'?'Conta conectada':item.id==='MAGALU'?(item.credentialFields||[]).indexOf('apiKey')!==-1&&(item.credentialFields||[]).indexOf('apiKeyId')!==-1&&(item.credentialFields||[]).indexOf('apiKeySecret')!==-1?'Conecte a conta':'Chaves pendentes':['CASAS_BAHIA','HOTMART','KABUM','AMERICANAS'].indexOf(item.id)!==-1&&item.status!=='NOT_CONFIGURED'?'Sem teste automático':item.status==='CONNECTED'?'Conta conectada':item.status==='VALIDATED'?'Validada':item.status==='READ_ONLY_VALIDATED'?'Leitura validada':item.status==='ERROR'?'Erro':item.status==='PENDING_VALIDATION'?'Validação pendente':item.status==='NOT_CONFIGURED'?'Não configurada':item.status;
-   pill.textContent=label;pill.className='pill '+((item.status==='VALIDATED'||item.status==='CONNECTED')?'live':'warn');
+   var label=item.id==='MERCADOLIVRE'?(item.status==='CONNECTED'?'API conectada · contribuição zero (sem coletor)':'Sem coletor · contribuição zero'):item.id==='SHEIN'?'Fluxo manual':item.id==='MAGALU'&&item.status==='CONNECTED'?'Conta conectada':item.id==='MAGALU'?(item.credentialFields||[]).indexOf('apiKey')!==-1&&(item.credentialFields||[]).indexOf('apiKeyId')!==-1&&(item.credentialFields||[]).indexOf('apiKeySecret')!==-1?'Conecte a conta':'Chaves pendentes':['CASAS_BAHIA','HOTMART','KABUM','AMERICANAS'].indexOf(item.id)!==-1&&item.status!=='NOT_CONFIGURED'?'Sem teste automático':item.status==='CONNECTED'?'Conta conectada':item.status==='VALIDATED'?'Validada':item.status==='READ_ONLY_VALIDATED'?'Leitura validada':item.status==='ERROR'?'Erro':item.status==='PENDING_VALIDATION'?'Validação pendente':item.status==='NOT_CONFIGURED'?'Não configurada':item.status;
+   pill.textContent=label;pill.className='pill '+(item.id!=='MERCADOLIVRE'&&(item.status==='VALIDATED'||item.status==='CONNECTED')?'live':'warn');
   });
  }catch(error){root.innerHTML='<div class="empty" role="alert">'+esc(error.message)+'</div>';}
 }
@@ -5157,10 +5146,10 @@ async function openTemuTools(){
   var submit=document.querySelector('#form button[type="submit"]');if(submit)submit.textContent='Executar';
 }
 async function openAliExpressTools(){
-  var body='<label for="aliAction">Operação AliExpress</label><select id="aliAction" name="action" required><option value="test">Validar conexão (consulta somente leitura)</option><option value="products">Buscar produtos (somente consulta)</option><option value="importOffers">Buscar e importar ofertas para revisão manual</option><option value="smartMatch">Recomendação inteligente</option><option value="hotProducts">Produtos em destaque</option><option value="hotProductsDownload">Baixar produtos em destaque</option><option value="productDetail">Detalhes de produtos por ID</option><option value="categories">Categorias</option><option value="campaigns">Campanhas em destaque</option><option value="campaignProducts">Produtos de uma campanha</option><option value="generateLink">Gerar link de afiliado</option><option value="generateLinkAfilimax">Gerar link com provider Afilimax (experimental)</option><option value="orders">Consultar pedidos/comissões (API legada)</option><option value="orderDetail">Detalhes de pedidos por ID</option><option value="ordersByCursor">Consultar pedidos por cursor</option></select>'+field('Palavra-chave','keyword','text','maxlength="120" placeholder="Ex.: fone bluetooth"')+field('IDs dos produtos (separados por vírgula)','productIds','text','maxlength="500"')+field('ID de produto para recomendação inteligente','productId','text','maxlength="30"')+field('IDs dos pedidos (separados por vírgula)','orderIds','text','maxlength="500"')+field('Cursor start_query_index_id (relatórios)','cursor','text','maxlength="200"')+field('Site/região do portal (ex.: global)','localeSite','text','maxlength="30" value="global"')+field('IDs das categorias (separados por vírgula)','categoryIds','text','maxlength="200"')+field('ID da categoria para campanha','categoryId','text','maxlength="80"')+field('Nome exato da campanha','promotionName','text','maxlength="180"')+field('URL original do produto (gerar link)','productUrl','url','maxlength="2000" placeholder="https://www.aliexpress.com/item/..."')+field('País de entrega (ISO, padrão BR)','country','text','maxlength="2" value="BR"')+field('Página','page','number','min="1" max="1000" value="1"')+field('Itens por página (1–50)','pageSize','number','min="1" max="50" value="20"')+field('Desconto mínimo para importar (%)','minDiscountPercent','number','min="0" max="90" value="0"')+field('Comissão mínima para importar (%)','minCommissionRate','number','min="0" max="100" value="3"')+field('Avaliação mínima se fornecida (%)','minimumRating','number','min="0" max="100" value="90"')+field('Preço mínimo (opcional)','minPrice','number','min="0" step="0.01"')+field('Preço máximo (opcional)','maxPrice','number','min="0" step="0.01"')+field('Início do relatório (AAAA-MM-DD HH:mm:ss)','startTime','text','maxlength="19" placeholder="2026-10-01 00:00:00"')+field('Fim do relatório (AAAA-MM-DD HH:mm:ss)','endTime','text','maxlength="19" placeholder="2026-10-02 23:59:59"')+field('Status do pedido','orderStatus','text','maxlength="50" value="Payment Completed"')+'<div class="callout"><b>Atenção:</b> a documentação pública dos métodos Affiliate API está marcada como descontinuada. Todas as consultas dependem de a sua conta ainda ter acesso. Busca, detalhes, categorias, campanhas e relatórios são somente leitura. Gerar link cria apenas um link rastreável; não publica em WhatsApp ou Telegram. O provider Afilimax usa endpoint alternativo não validado com esta conta; use apenas para teste manual e confirme que o portal mantém a API habilitada.</div>';
+  var body='<label for="aliAction">Operação AliExpress</label><select id="aliAction" name="action" required><option value="test">Validar conexão (consulta somente leitura)</option><option value="products">Buscar produtos (somente consulta)</option><option value="smartMatch">Recomendação inteligente</option><option value="hotProducts">Produtos em destaque</option><option value="hotProductsDownload">Baixar produtos em destaque</option><option value="productDetail">Detalhes de produtos por ID</option><option value="categories">Categorias</option><option value="campaigns">Campanhas em destaque</option><option value="campaignProducts">Produtos de uma campanha</option><option value="generateLink">Gerar link de afiliado</option><option value="generateLinkAfilimax">Gerar link com provider Afilimax (experimental)</option><option value="orders">Consultar pedidos/comissões (API legada)</option><option value="orderDetail">Detalhes de pedidos por ID</option><option value="ordersByCursor">Consultar pedidos por cursor</option></select>'+field('Palavra-chave','keyword','text','maxlength="120" placeholder="Ex.: fone bluetooth"')+field('IDs dos produtos (separados por vírgula)','productIds','text','maxlength="500"')+field('ID de produto para recomendação inteligente','productId','text','maxlength="30"')+field('IDs dos pedidos (separados por vírgula)','orderIds','text','maxlength="500"')+field('Cursor start_query_index_id (relatórios)','cursor','text','maxlength="200"')+field('Site/região do portal (ex.: global)','localeSite','text','maxlength="30" value="global"')+field('IDs das categorias (separados por vírgula)','categoryIds','text','maxlength="200"')+field('ID da categoria para campanha','categoryId','text','maxlength="80"')+field('Nome exato da campanha','promotionName','text','maxlength="180"')+field('URL original do produto (gerar link)','productUrl','url','maxlength="2000" placeholder="https://www.aliexpress.com/item/..."')+field('País de entrega (ISO, padrão BR)','country','text','maxlength="2" value="BR"')+field('Página','page','number','min="1" max="1000" value="1"')+field('Itens por página (1–50)','pageSize','number','min="1" max="50" value="20"')+field('Preço mínimo (opcional)','minPrice','number','min="0" step="0.01"')+field('Preço máximo (opcional)','maxPrice','number','min="0" step="0.01"')+field('Início do relatório (AAAA-MM-DD HH:mm:ss)','startTime','text','maxlength="19" placeholder="2026-10-01 00:00:00"')+field('Fim do relatório (AAAA-MM-DD HH:mm:ss)','endTime','text','maxlength="19" placeholder="2026-10-02 23:59:59"')+field('Status do pedido','orderStatus','text','maxlength="50" value="Payment Completed"')+'<div class="callout"><b>Atenção:</b> a documentação pública dos métodos Affiliate API está marcada como descontinuada. Todas as consultas dependem de a sua conta ainda ter acesso. Busca, detalhes, categorias, campanhas e relatórios são somente leitura. Gerar link cria apenas um link rastreável; não publica em WhatsApp ou Telegram. O provider Afilimax usa endpoint alternativo não validado com esta conta; use apenas para teste manual e confirme que o portal mantém a API habilitada.</div>';
   openModal('Ferramentas · AliExpress Afiliados','Use apenas credenciais oficiais do portal. Não informe sua senha de login nem cookies.',body,async function(event){
     event.preventDefault();var fd=new FormData(event.target),action=String(fd.get('action')||'test'),payload={action:action};
-    ['keyword','productIds','productId','orderIds','cursor','localeSite','categoryIds','categoryId','promotionName','productUrl','country','page','pageSize','minDiscountPercent','minCommissionRate','minimumRating','minPrice','maxPrice','startTime','endTime','orderStatus'].forEach(function(key){var v=String(fd.get(key)||'').trim();if(v)payload[key]=v;});
+    ['keyword','productIds','productId','orderIds','cursor','localeSite','categoryIds','categoryId','promotionName','productUrl','country','page','pageSize','minPrice','maxPrice','startTime','endTime','orderStatus'].forEach(function(key){var v=String(fd.get(key)||'').trim();if(v)payload[key]=v;});
     try{var result=await operationRequest('/api/integrations/aliexpress',payload);if(action==='test')await loadMarketplaceStatus();closeModal();openModal('Resultado · AliExpress','Resultado da API. Nenhuma oferta foi publicada.','<pre style="white-space:pre-wrap;max-height:55vh;overflow:auto;word-break:break-word">'+esc(JSON.stringify(result,null,2))+'</pre>',function(e){e.preventDefault();closeModal();});var submit=document.querySelector('#form button[type="submit"]');if(submit)submit.textContent='Fechar';}
     catch(error){toast(error.message||'Não foi possível executar a operação AliExpress.');}
   });var submit=document.querySelector('#form button[type="submit"]');if(submit)submit.textContent='Executar';
@@ -5333,6 +5322,10 @@ function parseActionArgs(source,element){
     return value;
   });
 }
+document.addEventListener('submit',function(event){
+  // CSP bloqueia onsubmit inline; o salvamento é por botão data-action.
+  if(event.target&&event.target.id==='message-template-form')event.preventDefault();
+});
 document.addEventListener('change',function(event){
   var el=event.target.closest('[data-change]');if(!el)return;
   var name=el.getAttribute('data-change')||'';if(!/^[A-Za-z_$][\\w$]*$/.test(name))return;

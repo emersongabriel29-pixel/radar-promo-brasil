@@ -1,5 +1,6 @@
 import { getOllamaStatus } from 'lib/ollama.js';
-export const access='member';
+// Status global do Ollama (dispara checagem ao serviço): somente admin.
+export const access='admin';
 export const methods=['GET'];
 export default async function(req,res){
   const status=await getOllamaStatus();

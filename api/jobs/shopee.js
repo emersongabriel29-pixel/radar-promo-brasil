@@ -10,6 +10,7 @@ import { classifyProduct } from 'lib/category-classifier.js';
 import { isAdultProduct } from 'lib/product-safety.js';
 import { selectShopeeKeywords, getShopeeKeywordQualityPenalty } from 'lib/shopee-keywords.js';
 import { isShopeeShopId, isShopeeItemId } from 'lib/shopee-ids.js';
+import { SHOPEE_MAX_PER_ROUND_CONFIG, parseShopeeImportConfig, planShopeeImport } from 'lib/shopee-import-core.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -181,7 +182,11 @@ export default async function handler(req,res) {
   const dryRun = req.body?.dryRun === true || String(req.body?.dryRun ?? req.query?.dryRun ?? '').toLowerCase() === 'true';
   const officialOnly = req.body?.officialOnly === true || String(req.body?.officialOnly ?? req.query?.officialOnly ?? '').toLowerCase() === 'true';
   const rows = (await db.query("SELECT account_id,credentials_enc,nonce FROM marketplace_api_credentials WHERE marketplace='SHOPEE' AND status='VALIDATED'")).rows;
-  const totals = {accounts:rows.length,scanned:0,imported:0,duplicates:0,skipped:0,safetyBlocked:0,selected:0,failed:0,autopilotRuns:0,preview:[],incompletePreview:[],safetyBlockedPreview:[]};
+  // Teto configurável por rodada (Frente A): padrão 10, igual ao lote
+  // anterior; excedente fica DISCOVERED para a próxima rodada, sem descarte.
+  let shopeeImport = parseShopeeImportConfig();
+  try { shopeeImport = parseShopeeImportConfig({ maxPerRound: await config.get(SHOPEE_MAX_PER_ROUND_CONFIG) }); } catch {}
+  const totals = {accounts:rows.length,scanned:0,imported:0,duplicates:0,skipped:0,safetyBlocked:0,selected:0,failed:0,autopilotRuns:0,deferredByCap:0,revalidated:0,maxPerRound:shopeeImport.maxPerRound,preview:[],incompletePreview:[],safetyBlockedPreview:[]};
   for (const row of rows) {
     let importedForAccount = 0;
     try {
@@ -395,8 +400,8 @@ export default async function handler(req,res) {
            AND processing_status IN ('DISCOVERED','FAILED')
          ORDER BY sales_count DESC NULLS LAST, rating DESC NULLS LAST,
            CASE WHEN raw_data->>'isOfficialShop'='true' OR raw_data->>'shopType' ~ '(^|,)1(,|$)' THEN 1 ELSE 0 END DESC,
-           commission_rate DESC NULLS LAST, first_seen_at,external_id LIMIT 10`,
-        [row.account_id]
+           commission_rate DESC NULLS LAST, first_seen_at,external_id LIMIT $2`,
+        [row.account_id, shopeeImport.maxPerRound]
       )).rows;
       const processingProducts = dryRun ? products : processingRows.map(item=>({...item.raw_data,__inventoryExternalId:item.external_id}));
       totals.processingBatch = (totals.processingBatch||0)+processingProducts.length;
@@ -459,7 +464,10 @@ export default async function handler(req,res) {
         if (classified.confidence < 0.5) reasons.push('classificação incerta: exige revisão');
         if (keywordQualityPenalty < 0) reasons.push('produto acessório rebaixado em busca de produto principal');
         if (productUrl && affiliateUrl && imageUrl) reasons.push('link, link de afiliado e imagem presentes');
-        const fp = await fingerprint({source:'SHOPEE',externalId:clean(p.itemId,80),productUrl,title,sellerId:clean(p.shopId,80),sellerName:clean(p.shopName,160),currentPrice,variant:p.modelName||p.itemGroupId||''});
+        // Anti-repetição multi-dia (Frente A): fingerprint sem o dia — o
+        // mesmo produto/loja não vira oferta nova nem reposta no dia
+        // seguinte; a revalidação de preço oficial acontece na existente.
+        const fp = await fingerprint({source:'SHOPEE',externalId:clean(p.itemId,80),productUrl,title,sellerId:clean(p.shopId,80),sellerName:clean(p.shopName,160),currentPrice,variant:p.modelName||p.itemGroupId||''},{stableAcrossDays:true});
         const category = cats.find(c=>c.name.toLowerCase()===String(classified.category||'').toLowerCase()) || cats.find(c=>c.name.toLowerCase().includes('gerais'));
         candidates.push({p,title,productUrl,affiliateUrl,imageUrl,currentPrice,commissionPercent,discountRate,sales,rating,isOfficialShop,isPreferredShop,score,reasons,fp,classified,category,id:clean(p.itemId,80),discoveryExternalId,merchantId:clean(p.shopId,80),merchantName:clean(p.shopName,160)});
       }
@@ -468,8 +476,13 @@ export default async function handler(req,res) {
       const salesTier = value => value >= 1000 ? 3 : value >= 100 ? 2 : value >= 20 ? 1 : 0;
       candidates.sort((a,b) => salesTier(b.sales)-salesTier(a.sales) || b.score-a.score || b.sales-a.sales || (Number(b.isOfficialShop)-Number(a.isOfficialShop)) || (b.rating||0)-(a.rating||0) || b.commissionPercent-a.commissionPercent || a.currentPrice-b.currentPrice || a.title.localeCompare(b.title,'pt-BR'));
       // Priority only: retain the complete candidate set, including low-volume and accessory matches.
-      const selectedCandidates = candidates;
+      // Teto por rodada (Frente A) aplicado após o ranking: o excedente é
+      // adiado (segue DISCOVERED), nunca descartado nem importado em rajada.
+      const importPlan = planShopeeImport(candidates, shopeeImport);
+      const selectedCandidates = importPlan.accepted;
       totals.selected += selectedCandidates.length;
+      totals.deferredByCap += importPlan.deferred.length;
+      totals.duplicates += importPlan.duplicatesInRound;
       totals.candidatesRetained = (totals.candidatesRetained || 0) + selectedCandidates.length;
       if (dryRun) {
         totals.preview.push(...selectedCandidates.map(candidate => ({itemId:clean(candidate.p.itemId,80),title:candidate.title,category:candidate.classified.category,subcategory:candidate.classified.subcategory,adultProduct:isAdultProduct({title:candidate.title,category:candidate.classified.category,subcategory:candidate.classified.subcategory,tags:candidate.classified.tags}),confidence:candidate.classified.confidence,score:candidate.score,sales:candidate.sales,rating:candidate.p.ratingStar==null?null:Number(candidate.p.ratingStar),isOfficialShop:candidate.p.__isOfficialShop===true,shopType:candidate.p.__shopType||null,commissionPercent:candidate.commissionPercent,discountRate:candidate.discountRate,shopId:clean(candidate.p.shopId,80),shopName:clean(candidate.p.shopName,160),price:candidate.currentPrice/100,discoverySource:(candidate.p.__discoverySources||[candidate.p.__discoverySource]).join(','),discoveryKeyword:clean(candidate.p.__radarKeyword,80)})));
@@ -482,15 +495,25 @@ export default async function handler(req,res) {
         // Sex shop products follow the same automatic quality and validation flow as other categories.
         // Adult classification is descriptive only; it must not create a manual-review gate.
         const adultReviewRequired = false;
-        const exists = await db.query('SELECT id,current_price,original_price FROM offers WHERE account_id=$1 AND fingerprint=$2 LIMIT 1',[row.account_id,fp]);
+        const exists = await db.query('SELECT id,current_price,original_price,status FROM offers WHERE account_id=$1 AND fingerprint=$2 LIMIT 1',[row.account_id,fp]);
         if (exists.rows.length) {
           const existing = exists.rows[0];
           if (imageUrl) {
             await db.query("UPDATE offers SET image_url=$1,updated_at=now() WHERE id=$2 AND account_id=$3 AND source='SHOPEE' AND status IN ('PENDING','APPROVED','PUBLISHED')",[imageUrl,existing.id,row.account_id]);
             await db.query("UPDATE publications SET image_url=$1 WHERE account_id=$2 AND offer_id=$3 AND status IN ('READY','RETRY')",[imageUrl,row.account_id,existing.id]);
           }
-          if (Number(existing.current_price)===currentPrice && existing.original_price===null) {
-            await db.query("INSERT INTO offer_price_history(id,account_id,offer_id,price,original_price,source_type,source_reference,verified_at) SELECT $1,$2,$3,$4,NULL,'OFFICIAL_API',$5,now() WHERE NOT EXISTS(SELECT 1 FROM offer_price_history WHERE account_id=$2 AND offer_id=$3 AND source_type='OFFICIAL_API' AND verified_at>now()-interval '24 hours' AND price=$4 AND original_price IS NULL)",[crypto.randomUUID(),row.account_id,existing.id,currentPrice,'SHOPEE:'+clean(p.itemId,80)]);
+          // Anti-repetição sem quebrar o preço oficial: produto conhecido
+          // revalida na oferta existente — preço atualiza para o oficial de
+          // agora e entra histórico OFFICIAL_API novo (gate ≤24h intacto),
+          // sem criar oferta/publicação nova. REJECTED (override humano) e
+          // DUPLICATE_MERGED não são tocados; status nunca muda aqui
+          // (ARCHIVED revalidada volta só pelo ranking do autopilot).
+          if (!['REJECTED','DUPLICATE_MERGED'].includes(String(existing.status||'').toUpperCase())) {
+            if (Number(existing.current_price)!==currentPrice || existing.original_price!==null) {
+              await db.query("UPDATE offers SET current_price=$1,original_price=NULL,discount_percent=0,updated_at=now() WHERE id=$2 AND account_id=$3 AND source='SHOPEE' AND status NOT IN ('REJECTED','DUPLICATE_MERGED')",[currentPrice,existing.id,row.account_id]);
+            }
+            const revalidated = await db.query("INSERT INTO offer_price_history(id,account_id,offer_id,price,original_price,source_type,source_reference,verified_at) SELECT $1,$2,$3,$4,NULL,'OFFICIAL_API',$5,now() WHERE NOT EXISTS(SELECT 1 FROM offer_price_history WHERE account_id=$2 AND offer_id=$3 AND source_type='OFFICIAL_API' AND verified_at>now()-interval '24 hours' AND price=$4 AND original_price IS NULL) RETURNING id",[crypto.randomUUID(),row.account_id,existing.id,currentPrice,'SHOPEE:'+clean(p.itemId,80)]);
+            if (revalidated.rows.length) totals.revalidated++;
           }
           await db.query(
             "UPDATE affiliate_discovery_items SET processing_status='DUPLICATE',processed_at=now(),offer_id=$3,processing_error='' WHERE account_id=$1 AND marketplace='SHOPEE' AND kind='PRODUCT' AND external_id=$2",

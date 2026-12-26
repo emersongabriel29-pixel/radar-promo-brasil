@@ -1,3 +1,4 @@
+- [Backup restaurável v3 em partes e limites gratuitos — frente B, cron preparado não ativado — 26/12/2026](./BACKUP-E-LIMITES-2026-12-26.md)
 # Documentação oficial — Radar Promo Brasil
 
 ## Menu por destinos + telas Site/App — Fases 1-2 — 26/12/2026
@@ -41,6 +42,8 @@ Continuidade Android de 26/11: limites HTTP e preservação de favoritos, 69 tes
 **Toda alteração deve ser registrada na documentação na mesma tarefa e antes de ser considerada concluída.** Consulte [CONTROLE-DE-MUDANCAS.md](./CONTROLE-DE-MUDANCAS.md). A regra vale para código, API, UI, configuração, integrações, banco/migrações, automações, testes, segurança, documentação e implantação.
 
 ## Documentos vigentes
+
+- [Bloqueios antes de religar — Frente A: piloto seguro Telegram, WhatsApp GROUP×CHANNEL, Shopee teto/anti-repetição — 26/12/2026](./BLOQUEIOS-FRENTE-A-2026-12-26.md)
 
 - [Fase G: rota pública app-feed do site/app, causa do 404 e correção — 26/12/2026](./FASE-G-APP-FEED-2026-12-26.md)
 

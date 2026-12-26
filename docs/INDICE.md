@@ -8,6 +8,9 @@
 
 ## Documentos vigentes
 
+- [Bloqueios antes de religar — Frente A: piloto seguro Telegram, WhatsApp GROUP×CHANNEL, Shopee teto/anti-repetição — 26/12/2026](./BLOQUEIOS-FRENTE-A-2026-12-26.md)
+- [Bloqueios pré-religamento — Frente C: Mercado Livre zero explícito + coerência das telas (sem aprovação humana, Central honesta, Consumo de IA sob CSP, rotas admin) — 26/12/2026](./BLOQUEIOS-FRENTE-C-COERENCIA-ML-ZERO-2026-12-26.md)
+
 - [Menu por destinos + telas Site/App somente leitura — Fases 1-2 — 26/12/2026](./MENU-DESTINOS-SITE-APP-2026-12-26.md)
 
 - [Fase G: rota pública app-feed do site/app, causa do 404 e correção — 26/12/2026](./FASE-G-APP-FEED-2026-12-26.md)
@@ -17,6 +20,7 @@
 - [Regra das 48 horas: expiração automática de ofertas sem preço oficial — 25/12/2026](./REGRA-48H-EXPIRACAO-OFERTAS-2026-12-25.md)
 - [Fila de publicações: timeout, freio e alerta — 25/12/2026](./FILA-TIMEOUT-FREIO-ALERTA-2026-12-25.md)
 - [Banco/Supabase e limites gratuitos — Fases B+C, fonte única Hatchable e corte preparado — 26/12/2026](./BANCO-SUPABASE-CORTE-2026-12-26.md)
+- [Backup restaurável v3 em partes e limites gratuitos — frente B, cron preparado não ativado — 26/12/2026](./BACKUP-E-LIMITES-2026-12-26.md)
 
 - [Segurança Fase 1 (Frente C): safeUrl, SSRF viável, headers/CSP report-only, rate limit e RLS deny-by-default preparado — 25/12/2026](./SEGURANCA-FASE1-2026-12-25.md)
 

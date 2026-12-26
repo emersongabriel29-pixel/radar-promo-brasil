@@ -1,4 +1,5 @@
-import { db,scheduler } from 'hatchable';
+import { config,db,scheduler } from 'hatchable';
+import { WHATSAPP_CHANNEL_ENABLED_CONFIG } from 'lib/whatsapp-destination-core.js';
 import { getOrCreateAccount as getAccount,starter } from 'lib/accounts.js';
 import { moneyCents,timeValue,colorValue,booleanValue,httpsUrl,mediaUrl } from 'lib/validation.js';
 import { fingerprint as makeFingerprint } from 'lib/automation.js';
@@ -15,6 +16,21 @@ export const access='member';
 export const methods=['GET','POST','PUT','DELETE'];
 
 const uid=()=>crypto.randomUUID(),txt=(v,n=500)=>String(v??'').trim().slice(0,n),cents=v=>moneyCents(v);
+// WhatsApp GROUP × CHANNEL (Frente A): canal só é destino válido com flag
+// ligado + API configurada (mesma regra do produtor/entregador); comunidade
+// segue sem entregador. Só presença da chave é checada, nunca o valor.
+async function whatsappChannelReady(){
+  const read=async key=>{try{return await config.get(key);}catch{return null;}};
+  const [enabled,url,key]=await Promise.all([read(WHATSAPP_CHANNEL_ENABLED_CONFIG),read('WHATSAPP_CHANNEL_API_URL'),read('WHATSAPP_CHANNEL_API_KEY')]);
+  return String(enabled??'').trim().toLowerCase()==='true'&&/^https:\/\//i.test(String(url||'').trim())&&String(key||'').trim().length>=16;
+}
+async function whatsappDestinationBlock(platform,destinationType){
+  if(platform!=='WHATSAPP'||destinationType==='GROUP')return null;
+  if(destinationType==='CHANNEL'&&await whatsappChannelReady())return null;
+  return destinationType==='CHANNEL'
+    ? 'Canal WhatsApp ainda não está habilitado: ligue radar_whatsapp_channel_enabled e configure a API do canal antes de usar este destino.'
+    : 'Este conector ainda não tem suporte verificado para comunidades WhatsApp.';
+}
 const STORES=['AMAZON','SHOPEE','MERCADO_LIVRE','SHEIN','ALIEXPRESS','MAGALU','CASAS_BAHIA','HOTMART','KABUM','AMERICANAS','NATURA','AVON'];
 const url=v=>Boolean(httpsUrl(v));
 const cash=v=>(Number(v||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -102,7 +118,7 @@ export default async function(req,res){
       const verifiedPrice=(await db.query("SELECT ph.id FROM offer_price_history ph JOIN offers o ON o.id=ph.offer_id AND o.account_id=ph.account_id WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type='OFFICIAL_API' AND ph.verified_at>now()-interval '24 hours' AND ph.price=o.current_price AND ph.original_price IS NOT DISTINCT FROM o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id AND ph2.source_type='OFFICIAL_API') LIMIT 1",[a.id,offerId])).rows[0];
       if(!verifiedPrice)return res.status(412).json({error:'Envio bloqueado: o preço atual e o preço original precisam ser confirmados pela API oficial nas últimas 24 horas e corresponder aos valores da oferta.'});
       if(b.scheduledAt&&!Number.isFinite(Date.parse(b.scheduledAt)))return res.status(400).json({error:'Data de agendamento inválida.'});
-      if(group.platform==='WHATSAPP'&&group.destinationType!=='GROUP')return res.status(412).json({error:'Este conector ainda não tem suporte verificado para canais ou comunidades WhatsApp.'});
+      const whatsappBlock=await whatsappDestinationBlock(group.platform,group.destinationType);if(whatsappBlock)return res.status(412).json({error:whatsappBlock});
       if(group.status!=='ACTIVE'||!String(group.external_id||'').trim())return res.status(412).json({error:'Ative um destino com ID oficial antes de preparar o envio.'});
       const contentType=txt(b.contentType,20)||'PROMOTION';
       if(!['PROMOTION','MESSAGE'].includes(contentType))return res.status(400).json({error:'Tipo de publicação inválido.'});
@@ -174,7 +190,7 @@ export default async function(req,res){
       if(entity==='group'&&status==='ACTIVE'){
         const destination=(await db.query('SELECT platform,external_id,whatsapp_destination_type AS "destinationType" FROM promo_groups WHERE id=$1 AND account_id=$2',[item,a.id])).rows[0];
         if(!destination)return res.status(404).json({error:'Destino não encontrado.'});
-        if(destination.platform==='WHATSAPP'&&destination.destinationType!=='GROUP')return res.status(412).json({error:'Este conector ainda não tem suporte verificado para canais ou comunidades WhatsApp.'});
+        const whatsappBlock=await whatsappDestinationBlock(destination.platform,destination.destinationType);if(whatsappBlock)return res.status(412).json({error:whatsappBlock});
         if(!String(destination.external_id||'').trim())return res.status(412).json({error:'Informe o ID oficial antes de ativar este destino.'});
       }
       const changed=await db.query('UPDATE '+table+' SET status=$1 WHERE id=$2 AND account_id=$3 RETURNING id',[status,item,a.id]);

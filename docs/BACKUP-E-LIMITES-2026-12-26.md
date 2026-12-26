@@ -1,0 +1,118 @@
+# Backup restaurável e limites gratuitos — frente B (2026-12-26)
+
+Autorização: Emerson, "Corrige os bloqueios antes de religar" (auditoria do
+portal de 2026-12-26, seções 5, 7 e 8: riscos 2, 3 e 10; Fases 2 e 3).
+Escopo desta etapa: código local + testes + commit local. **Sem push, sem
+deploy, sem ativar cron, sem apagar dado de produção, sem religar coleta ou
+publicação, orçamento R$ 0.** Sincronização GitHub ↔ Hatchable e ativação do
+cron aguardam ordem explícita.
+
+## Estado medido em produção (somente SELECT, 2026-12-26)
+
+- 68 tabelas de usuário (+ `__hatchable_migrations`), 364.818 linhas,
+  444.702.720 bytes (424,1 MiB) somando `pg_total_relation_size`.
+- Descoberta domina: `affiliate_discovery_items` 100.444 linhas / 259,5 MiB
+  e `affiliate_discovery_snapshots` 215.539 linhas / 76,6 MiB — juntos
+  316 mil linhas e ~79% do banco. Depois: `publications` 16.640 / 35,4 MiB,
+  `offers` 11.689 / 34,7 MiB, `offer_price_history` 14.236 / 10,1 MiB,
+  `webhook_events` 3.078 / 3,0 MiB. 19 tabelas vazias.
+- `offers`: 11.597 ARCHIVED, 75 REJECTED, 17 DUPLICATE_MERGED, 0 aprovadas.
+  `publications`: 13.596 CANCELLED, 2.772 PUBLISHED, resto falho/bloqueado.
+- Dado mais antigo de descoberta: 2026-10-30/31 (~57 dias). Retenção de
+  90 dias hoje cortaria 0 linhas; a de 30 dias cortaria 90.327 itens e
+  194.570 snapshots — por isso o mínimo seguro definido é 90 dias.
+- `operational_backups`: 2 registros; `accounts`: 2. Crons ativos: só
+  `offer-expiry-48h` (horário) e `price-history-snapshot` (diário).
+- Limites: teto de tabelas do plano gratuito = 50 (auditoria) — **já
+  estourado com 68**. Teto de storage do plano não é exposto pela
+  plataforma nem pela documentação consultada; fica configurável
+  (`radar_db_storage_limit_mb`, 0 = desconhecido) para preencher com o
+  valor do console Hatchable. `db.query` tem teto de 64 MB por chamada e o
+  isolate, 128 MB (documentação Hatchable) — é o que inviabilizava o backup
+  em memória única.
+
+## Backup (risco 2)
+
+Causa do baseline: o exportador gerava formato v2 com tabelas dinâmicas da
+conta, mas `scripts/verify-backup.mjs` só aceitava v1/schema 20 com as 36
+tabelas legadas — o backup do produto não restaurava. Além disso o export
+tinha teto rígido de 10 mil linhas/tabela e 16 MiB por arquivo, que a conta
+real estoura em 5 tabelas.
+
+Correções em `lib/backups.js`, `api/backups.js`, `scripts/verify-backup.mjs`:
+
+- **Verificador aceita v1, v2 e v3**, sempre restaurando em PGlite isolado
+  em memória (nenhuma URL de destino é aceita): valida formato, contagens,
+  isolamento por conta, uploads por sha256, tabela/coluna desconhecida
+  rejeitada antes de inserir, e confere contagens após restaurar. Inserção
+  em lotes de 500 para tabelas grandes.
+- **Export paginado sem teto de linhas**: `accountSnapshot` pagina cada
+  tabela em páginas de 1.000 linhas com cursor keyset pela PK simples
+  (fallback OFFSET/ctid), via `to_jsonb` (sem BigInt/Date crus do driver).
+- **Backup em partes v3 retomável** (`startChunkedBackup` /
+  `advanceChunkedBackup`): manifesto + `part-NNNN.json` no storage
+  (`backups/<conta>/<id>/`), checkpoint no manifesto, orçamento de partes
+  por execução — nenhuma execução segura a conta inteira no isolate.
+  `operational_backups.sha256=''` enquanto RUNNING; ao concluir, sha256
+  sobre os hashes das partes na ordem (parte adulterada/faltante muda o
+  hash e o verificador rejeita). Uploads entram um por parte, teto de
+  8 MiB/arquivo e 64 MiB no total; arquivo grande/ilegível é registrado em
+  `skippedFiles`, sem derrubar o backup. `createAccountBackup` mantém a
+  rota existente (202 se ainda RUNNING); download v3 entrega manifesto com
+  URL assinada por parte e a instrução de restore conferido:
+  `node scripts/verify-backup.mjs <diretório-com-manifesto-e-partes>`.
+- **Rotina diária preparada, NÃO ativada**: `api/jobs/backup-daily.js`
+  (scheduler) retoma o backup em andamento ou inicia o do dia por conta
+  ativa, avança dentro do orçamento e reporta quota + retenção em preview.
+  O `[[cron]]` em `hatchable.toml` está **comentado e nomeado**
+  (`backup-daily`, `47 * * * *` UTC — horário é o mínimo do plano Free e
+  serve para retomar backups grandes; backup novo só nasce 1×/dia/conta).
+- **Retenção de backups definida**: 14 diários completos + o mais recente
+  de cada uma das 4 semanas anteriores (`BACKUP_RETENTION_POLICY`).
+  `pruneBackups` é preview por padrão; expurgo só com `apply=true`
+  explícito, nunca do backup completo mais novo.
+- **Restore testado localmente** com dados sintéticos: 10.200 linhas numa
+  tabela só, avanço em orçamentos pequenos com retomada, restauração
+  isolada conferindo contagens, tamper de parte e troca de conta
+  rejeitados (`tests/backup-limits.test.mjs`). O teste de operações agora
+  restaura o v2 com todas as tabelas da conta (>36) — **falha baseline do
+  backup zerada** e removida de `tests/known-failures.json`.
+- Pendente fora do código: segunda cópia fora do Hatchable e restore
+  semanal testado com cópia real baixada (rotina externa; o verificador já
+  aceita o diretório baixado). Nenhum backup de produção foi gerado nesta
+  etapa.
+
+## Limites e retenção (riscos 3 e 10)
+
+Novo `lib/data-limits.js` (somente leitura; nenhum DELETE):
+
+- `getStorageQuota`: tabelas, bytes totais, 5 maiores tabelas e alertas —
+  `TABLE_LIMIT_EXCEEDED/NEAR` e, com teto de storage configurado,
+  `STORAGE_NEAR_LIMIT` a 70% e `STORAGE_CRITICAL` a 85%. Consulta única
+  via `information_schema` + `pg_total_relation_size`.
+- Readiness (`api/readiness.js`) expõe `storageQuota` e `backupStatus`
+  (último backup completo, idade, alerta se ausente ou >48 h, backups em
+  andamento) fora do cálculo de prontidão — sem tocar em `public/radar.js`.
+- `retentionPreview` (dry-run por padrão e único modo): candidatos por
+  regra mínima segura — snapshots de descoberta >90 dias mantendo o mais
+  recente por identidade; itens de descoberta não vistos há >90 dias
+  (recoletáveis); ofertas ARCHIVED/REJECTED/DUPLICATE_MERGED >180 dias;
+  publicações CANCELLED >180 dias; webhook events >90 dias. Expurgo real
+  continua exigindo backup completo restaurável + decisão explícita, em
+  lote limitado (auditoria, Fase 3) — não implementado nesta etapa.
+- Configs novas em `hatchable.toml`: `radar_db_table_limit` (padrão 50) e
+  `radar_db_storage_limit_mb` (padrão 0 = desconhecido).
+
+## O que falta ativar (ordem de Emerson)
+
+1. Push + deploy sincronizados GitHub ↔ Hatchable conferindo hashes.
+2. Descomentar o cron `backup-daily` no mesmo deploy (ou logo após o
+   primeiro backup manual conferido).
+3. Rodar o primeiro backup completo da conta real, baixar manifesto+partes,
+   restaurar com `verify-backup.mjs` em ambiente isolado e guardar a
+   segunda cópia fora do Hatchable; repetir o restore semanalmente.
+4. Preencher `radar_db_storage_limit_mb` com o teto do console Hatchable.
+5. Decidir as 68 tabelas × limite 50 (órfãs) e aprovar o expurgo de
+   retenção a partir do preview — só depois do backup pronto.
+
+Rollback: reverter o commit local; nenhum dado de produção foi alterado.

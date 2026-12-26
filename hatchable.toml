@@ -356,3 +356,82 @@ name = "radar_queue_watchdog_stall_minutes"
 required = false
 default = "120"
 description = "Minutos com item elegível parado e sem entrega confirmada para o watchdog alertar (readiness queueHealth + log horário). Fila vazia/sem elegíveis não alerta."
+
+# Frente A da correção de bloqueios (Emerson, 2026-12-26: "Corrige os
+# bloqueios antes de religar"). Modo piloto seguro por padrão: religar o
+# autopilot NÃO dispara rajada no Telegram. "dry-run" = prévia sem
+# enfileirar/armar/entregar; "pilot" = teto pequeno + espaçamento;
+# "live" só com opt-in explícito do proprietário.
+[[config]]
+name = "radar_pilot_mode"
+required = false
+default = "pilot"
+description = "Modo de entrega: pilot (padrão seguro, teto pequeno e espaçamento), dry-run (prévia sem publicar) ou live (ritmo anterior, só com opt-in explícito)."
+
+[[config]]
+name = "radar_pilot_max_per_turn"
+required = false
+default = "2"
+description = "Piloto: máximo de entregas por turno do entregador (Telegram/WhatsApp canal)."
+
+[[config]]
+name = "radar_pilot_max_per_destination_day"
+required = false
+default = "2"
+description = "Piloto: máximo de entregas por destino por dia (America/Sao_Paulo) no Telegram."
+
+[[config]]
+name = "radar_pilot_min_arm_delay_minutes"
+required = false
+default = "15"
+description = "Piloto: espaçamento mínimo em minutos entre enfileirar e armar o entregador, mesmo com next_turn_at vencido."
+
+[[config]]
+name = "radar_pilot_message_spacing_seconds"
+required = false
+default = "10"
+description = "Piloto: espaçamento mínimo em segundos entre mensagens do mesmo turno."
+
+# WhatsApp CHANNEL: produtor e entregador só usam canal com este flag ligado
+# E a API do canal configurada. GROUP continua pela ponte n8n com conexão
+# verificada. Sem destino entregável, WhatsApp não ocupa o freio.
+[[config]]
+name = "radar_whatsapp_channel_enabled"
+required = false
+default = "false"
+description = "Habilita destino WhatsApp CHANNEL (exige também WHATSAPP_CHANNEL_API_URL/KEY e religar o cron do canal por ordem explícita)."
+
+# PAUSADO — cron do canal WhatsApp, religar só por ordem explícita de
+# Emerson junto com radar_whatsapp_channel_enabled=true:
+# [[cron]]
+# path = "/api/jobs/whatsapp-channel"
+# schedule = "10 * * * *"
+
+# Shopee: teto configurável de importação por rodada (excedente fica
+# DISCOVERED para a próxima rodada) + fingerprint estável entre dias
+# (anti-repetição multi-dia com revalidação do preço oficial).
+[[config]]
+name = "radar_shopee_max_per_round"
+required = false
+default = "10"
+description = "Máximo de ofertas Shopee processadas/importadas por rodada de coleta ou importação manual."
+# Backup diário restaurável + limites (frente B, 2026-12-26) — PREPARADO,
+# NÃO ATIVADO. Descomentar somente com ordem explícita de Emerson, na mesma
+# tarefa da sincronização GitHub <-> Hatchable. Cadência horária (mínimo do
+# plano Free) para retomar o backup v3 em partes do checkpoint; backup novo
+# só nasce 1x/dia por conta. Retenção/expurgo só em preview no job.
+# [[cron]]
+# path = "/api/jobs/backup-daily"
+# schedule = "47 * * * *"
+
+[[config]]
+name = "radar_db_table_limit"
+required = false
+default = "50"
+description = "Teto de tabelas do plano gratuito usado no alerta do readiness (auditoria 2026-12-26: limite 50, projeto com 68). Ajuste se o plano mudar."
+
+[[config]]
+name = "radar_db_storage_limit_mb"
+required = false
+default = "0"
+description = "Teto de storage do banco em MiB para o alerta de quota no readiness. 0 = desconhecido (a plataforma não expõe); preencha com o valor do console Hatchable para ativar alertas a 70%/85%."

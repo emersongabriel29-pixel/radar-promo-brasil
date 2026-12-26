@@ -1,6 +1,8 @@
 import { ai, db } from 'hatchable';
 
-export const access='member';
+// Consumo/custo global de IA (sem escopo de conta): somente admin.
+// Membro comum não lê custo global nem o ledger inteiro (auditoria 2026-12-26 §1).
+export const access='admin';
 export const methods=['GET'];
 
 export default async function(req,res){

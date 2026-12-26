@@ -190,12 +190,12 @@ test('limpeza desativada por padrão; ao ativar remove apenas eventos antigos de
  assert.equal((await runRetention({accountId:a.id})).removed,1);
  assert.equal((await db.query("SELECT count(*)::int AS n FROM lead_events WHERE phone_hash='old-b'")).rows[0].n,1);
 });
-test('portabilidade remove credenciais; backup restaura 36 tabelas e rejeita tamper ou outra conta',async()=>{
+test('portabilidade remove credenciais; backup v2/v3 restaura todas as tabelas da conta e rejeita tamper ou outra conta',async()=>{
  const portable=await exportAccountData(a.id);assert.equal(portable.portable,true);assert.equal(portable.tables.connector_credential_bindings,undefined);assert.equal(portable.tables.marketplace_connections[0].access_token_enc,undefined);
- const snapshot=await accountSnapshot(a.id);const verified=await verifyBackup(snapshot);assert.equal(verified.restored,true);assert.equal(verified.tables,36);assert.equal(verified.rowCounts.promo_groups,snapshot.rowCounts.promo_groups);
+ const snapshot=await accountSnapshot(a.id);const verified=await verifyBackup(snapshot);assert.equal(verified.restored,true);assert.equal(verified.version,2);assert.equal(verified.tables,snapshot.tableOrder.length);assert.ok(verified.tables>36);assert.equal(verified.rowCounts.promo_groups,snapshot.rowCounts.promo_groups);
  const bad=structuredClone(snapshot);bad.tables.accounts[0].id=b.id;await assert.rejects(()=>verifyBackup(bad),/outra conta/);
  const broken=structuredClone(snapshot);broken.rowCounts.offers++;await assert.rejects(()=>verifyBackup(broken),/Contagem/);
- const backup=await createAccountBackup(a.id);assert.ok(backup.sha256);assert.ok(backup.downloadPath.startsWith('/api/backups?id='));
+ const backup=await createAccountBackup(a.id);assert.equal(backup.status,'COMPLETE');assert.ok(backup.sha256);assert.ok(backup.parts>=1);assert.ok(backup.downloadPath.startsWith('/api/backups?id='));
  await db.query("UPDATE account_security_settings SET data_export_enabled=false WHERE account_id=$1",[a.id]);await assert.rejects(()=>exportAccountData(a.id),e=>e.status===412);
 });
 test('worker confirma recibo e reconcilia falha da ponte sem repetir chamada ao provedor',async()=>{

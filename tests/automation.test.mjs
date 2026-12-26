@@ -148,7 +148,11 @@ test('Telegram autopilot enfileira ofertas aprovadas em lote, sem teto artificia
   const autopilot = await readFile(new URL('../lib/autopilot.js', import.meta.url), 'utf8');
   assert.ok(autopilot.includes('jsonb_to_recordset'));
   assert.ok(autopilot.includes('NOT EXISTS(SELECT 1 FROM publications p WHERE p.account_id=$2 AND p.offer_id=x.offer_id AND p.group_id=x.group_id)'));
-  assert.ok(autopilot.includes("candidate.category_id === 'cat-gerais'"));
+  // Frente A (2026-12-26): a preferência de categoria do WhatsApp (geral ou
+  // categoria exata) vive no núcleo alinhado GROUP × CHANNEL.
+  assert.ok(autopilot.includes('selectWhatsappDestination(groups, offer, whatsappContext)'));
+  const whatsappCore = await readFile(new URL('../lib/whatsapp-destination-core.js', import.meta.url), 'utf8');
+  assert.ok(whatsappCore.includes("group.category_id === 'cat-gerais'"));
   assert.ok(!autopilot.includes('maxPendingTelegram'));
 });
 test('Telegram tick dryRun returns before event persistence and performs no side effects', async () => {

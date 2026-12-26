@@ -7,6 +7,7 @@ import { classifyProduct } from 'lib/category-classifier.js';
 // API catalog items are not filtered by product category.
 import { formatPromo } from 'lib/promo-message.js';
 import { isRetryableShopeeErrorCode, shopeeRetryDelay } from 'lib/shopee-api-errors.js';
+import { SHOPEE_MAX_PER_ROUND_CONFIG, parseShopeeImportConfig } from 'lib/shopee-import-core.js';
 
 export const access = 'member';
 export const methods = ['GET', 'POST'];
@@ -215,7 +216,10 @@ export default async function handler(req, res) {
       const kind = clean(req.body?.kind || 'product',20).toLowerCase();
       if (kind !== 'product') return res.status(400).json({error:'A importação automática aceita somente ofertas de produto com preço, imagem e link de afiliado.'});
       const keyword = clean(req.body?.keyword || 'ofertas',80).replace(/[\r\n]/g,' ').trim();
-      const limit = Math.min(100,Math.max(1,Math.floor(Number(req.body?.limit)||30)));
+      // Teto configurável por rodada (Frente A) também na importação manual.
+      let shopeeImport = parseShopeeImportConfig();
+      try { shopeeImport = parseShopeeImportConfig({ maxPerRound: await config.get(SHOPEE_MAX_PER_ROUND_CONFIG) }); } catch {}
+      const limit = Math.min(shopeeImport.maxPerRound,Math.max(1,Math.floor(Number(req.body?.limit)||30)));
       const page = Math.min(1000,Math.max(1,Math.floor(Number(req.body?.page)||1)));
       const query = 'query($keyword: String, $sortType: Int, $page: Int, $limit: Int) { productOfferV2(keyword: $keyword, sortType: $sortType, page: $page, limit: $limit) { nodes { itemId shopId shopName productName productLink offerLink imageUrl priceMin priceMax priceDiscountRate commissionRate sellerCommissionRate shopeeCommissionRate commission sales ratingStar } pageInfo { page limit hasNextPage } } }';
       result = await signedRequest(credentials,{query,variables:{keyword,sortType:5,page,limit}});
@@ -237,7 +241,8 @@ export default async function handler(req, res) {
         if(reason){skipped.push({itemId:item.itemId,title,reason});continue;}
         const classification=classifyProduct({title});
         const category=categories.find(x=>x.name.toLowerCase()===String(classification.category||'').toLowerCase())||categories.find(x=>x.name.toLowerCase().includes('gerais'))||null;
-        const fp=await fingerprint({source:'SHOPEE',externalId:item.itemId,productUrl,title,sellerId:item.shopId||item.merchantId||'',sellerName:item.shopName||'',currentPrice,originalPrice:Number.isSafeInteger(originalPrice)&&originalPrice>currentPrice?originalPrice:currentPrice,variant:item.modelId||item.modelName||''});
+        // Mesma identidade estável entre dias do job de coleta (Frente A).
+        const fp=await fingerprint({source:'SHOPEE',externalId:item.itemId,productUrl,title,sellerId:item.shopId||item.merchantId||'',sellerName:item.shopName||'',currentPrice,originalPrice:Number.isSafeInteger(originalPrice)&&originalPrice>currentPrice?originalPrice:currentPrice,variant:item.modelId||item.modelName||''},{stableAcrossDays:true});
         const normalizedOriginalPrice=Number.isSafeInteger(originalPrice)&&originalPrice>currentPrice?originalPrice:currentPrice;
         const discount=normalizedOriginalPrice>currentPrice?Math.round((normalizedOriginalPrice-currentPrice)*100/normalizedOriginalPrice):0;
         const score=offerScore({title,currentPrice,originalPrice:normalizedOriginalPrice});
