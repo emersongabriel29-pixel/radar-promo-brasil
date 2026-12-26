@@ -25,7 +25,7 @@ function fakeBudget({ callCap = '', tokenCap = '', failQuery = false } = {}) {
     configGet: async key => config[key] ?? '',
     query: async (sql, params) => {
       if (failQuery) throw new Error('db down');
-      if (sql.includes('blocked_calls')) { state.blockedCalls++; return { rows: [] }; }
+      if (sql.includes('AI_BUDGET_BLOCKED')) { state.blockedCalls++; return { rows: [] }; }
       const [tokens, cap, tokenCapValue] = params;
       if (state.calls < cap && (tokenCapValue === 0 || state.reservedTokens + tokens <= tokenCapValue)) {
         state.calls++;
@@ -141,6 +141,9 @@ test('contrato: padrão seguro 0 na config e migration aditiva idempotente', () 
   assert.match(toml, /name = "radar_ai_daily_token_cap"[\s\S]*?default = "0"/);
   assert.match(read('.env.example'), /radar_ai_daily_paid_call_cap=0/);
   const migration = read('migrations/070_ai_budget_cap.sql');
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS radar_ai_budget_usage/);
+  // Sem tabela nova (limite Free de 50 tabelas/projeto; projeto já tem 68):
+  // contador no ledger radar_gemini_usage, migration só cria índice.
+  assert.doesNotMatch(migration, /CREATE TABLE/i);
+  assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_radar_gemini_usage_ai_budget/);
   assert.doesNotMatch(migration, /DROP|DELETE|TRUNCATE/i);
 });
