@@ -1,4 +1,5 @@
-import { config,db,scheduler } from 'hatchable';
+import { config, scheduler } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 import { runwayCall,geminiVideoCall } from 'lib/direct-connectors.js';
 import { clean,isRateLimit,isSetupRequired,mediaRatio,safePublicUrl } from 'lib/media.js';
 import { isAiBudgetBlocked } from 'lib/ai-budget.js';

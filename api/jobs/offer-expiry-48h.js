@@ -1,4 +1,4 @@
-import { db } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 import { expireStaleOffers } from 'lib/offer-expiry.js';
 import { runQueueWatchdog } from 'lib/queue-health.js';
 

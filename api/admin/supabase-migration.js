@@ -7,9 +7,23 @@ import {
   MAX_PAYLOAD_BYTES,
   MIGRATION_CONFIRMATION,
   MIGRATION_ENABLED,
+  MIGRATION_SEQUENCES,
   MIGRATION_TABLES,
+  MIGRATION_TABLES_WITHOUT_PK,
+  MIGRATION_TABLE_ORDER,
   buildBatchSql,
-  isAllowedRunId
+  buildChecksumSql,
+  buildCountsSql,
+  buildKeyColumnUsageSql,
+  buildPrimaryKeyConstraintsSql,
+  buildSchemaColumnsSql,
+  buildSchemaPrimaryKeysSql,
+  buildSequenceResetSql,
+  buildSequenceStateSql,
+  checkpointOf,
+  compareTableState,
+  isAllowedRunId,
+  validateMigrationConfig
 } from 'lib/supabase-migration.js';
 
 export const access = 'admin';
@@ -43,11 +57,172 @@ async function sourceCount(tableName) {
 }
 
 async function readBatch(tableName, config, limit, offset) {
-  const orderBy = config.primaryKey.map(column => '"' + column + '"').join(', ');
+  const orderBy = checkpointOf(config).orderBy.map(column => '"' + column + '"').join(', ');
   const sql = 'SELECT COALESCE(json_agg(row_to_json(src))::text, \'[]\') AS payload FROM (SELECT * FROM "' +
     tableName + '" ORDER BY ' + orderBy + ' LIMIT $1 OFFSET $2) src';
   const result = await sourceDb.query(sql, [limit, offset]);
   return String(result.rows?.[0]?.payload || '[]');
+}
+
+// --- Dry-run / reconciliacao: somente SELECT nos dois lados ---
+
+function selectedTables(body) {
+  if (body.tables === undefined) return [...MIGRATION_TABLE_ORDER];
+  if (!Array.isArray(body.tables) || !body.tables.length) return null;
+  const names = body.tables.map(value => String(value));
+  if (names.some(name => !MIGRATION_TABLES[name])) return null;
+  return MIGRATION_TABLE_ORDER.filter(name => names.includes(name));
+}
+
+async function readSideSchema(db, tableNames, side) {
+  const columnsResult = await db.query(
+    buildSchemaColumnsSql(tableNames, { schema: side === 'source' ? 'current' : 'public' })
+  );
+  const byTable = new Map(tableNames.map(name => [name, { exists: false, columns: [], primaryKey: [] }]));
+  for (const row of columnsResult.rows || []) {
+    const entry = byTable.get(row.table_name);
+    if (!entry) continue;
+    entry.exists = true;
+    entry.columns.push(row.column_name);
+  }
+  if (side === 'dest') {
+    const pkResult = await db.query(buildSchemaPrimaryKeysSql(tableNames));
+    for (const row of pkResult.rows || []) byTable.get(row.table_name)?.primaryKey.push(row.column_name);
+  } else {
+    // Fonte sem JOIN em information_schema (statement timeout na hospedagem).
+    const constraints = await db.query(buildPrimaryKeyConstraintsSql(tableNames));
+    const pkConstraints = new Set((constraints.rows || []).map(row => row.constraint_name));
+    const usage = await db.query(buildKeyColumnUsageSql(tableNames));
+    for (const row of usage.rows || []) {
+      if (pkConstraints.has(row.constraint_name)) {
+        byTable.get(row.table_name)?.primaryKey.push(row.column_name);
+      }
+    }
+  }
+  return byTable;
+}
+
+async function readSideCounts(db, schemaByTable, side) {
+  const existing = [...schemaByTable.entries()].filter(([, entry]) => entry.exists).map(([name]) => name);
+  if (!existing.length) return;
+  const result = await db.query(buildCountsSql(existing, { schema: side === 'source' ? 'current' : 'public' }));
+  for (const row of result.rows || []) {
+    const entry = schemaByTable.get(row.table_name);
+    if (entry) entry.count = Number(row.row_count);
+  }
+}
+
+async function readSideChecksums(db, schemaByTable, side, errors) {
+  for (const [name, entry] of schemaByTable) {
+    if (!entry.exists) continue;
+    // Sem as colunas da allowlist o checksum nao e comparavel; o diff de
+    // schema ja aponta o problema sem gastar a varredura inteira.
+    const missing = MIGRATION_TABLES[name].columns.filter(column => !entry.columns.includes(column));
+    if (missing.length) {
+      errors.push({ side, table: name, phase: 'checksum-skipped-missing-columns', missingColumns: missing });
+      continue;
+    }
+    try {
+      const result = await db.query(
+        buildChecksumSql(name, MIGRATION_TABLES[name], { schema: side === 'source' ? 'current' : 'public' })
+      );
+      entry.checksum = result.rows?.[0]?.checksum || null;
+      if (entry.count === undefined) entry.count = Number(result.rows?.[0]?.row_count);
+    } catch (error) {
+      errors.push({ side, table: name, phase: 'checksum', code: String(error?.code || 'CHECKSUM_FAILED') });
+    }
+  }
+}
+
+async function dryRun(body, runId) {
+  const tableNames = selectedTables(body);
+  if (!tableNames) return { status: 400, payload: { ok: false, code: 'MIGRATION_TABLE_NOT_ALLOWED' } };
+  const withChecksum = body.checksum !== false;
+  const errors = [];
+  const sides = {};
+  for (const [side, db] of [['source', sourceDb], ['dest', supabaseDb]]) {
+    try {
+      sides[side] = await readSideSchema(db, tableNames, side);
+    } catch (error) {
+      errors.push({ side, phase: 'schema', code: String(error?.code || 'SCHEMA_READ_FAILED') });
+      sides[side] = new Map(tableNames.map(name => [name, { exists: false, columns: [], primaryKey: [] }]));
+      continue;
+    }
+    try {
+      await readSideCounts(db, sides[side], side);
+    } catch (error) {
+      errors.push({ side, phase: 'counts', code: String(error?.code || 'COUNT_FAILED') });
+    }
+    if (withChecksum) await readSideChecksums(db, sides[side], side, errors);
+  }
+
+  let checkpointByTable = new Map();
+  try {
+    checkpointByTable = new Map((await getStatus(runId)).map(row => [row.table_name, row]));
+  } catch (error) {
+    errors.push({ side: 'dest', phase: 'checkpoint-status', code: String(error?.code || 'STATUS_FAILED') });
+  }
+
+  let sequences = [];
+  if (body.includeSequences !== false) {
+    const existingSequenceTables = MIGRATION_SEQUENCES
+      .map(entry => entry.table)
+      .filter(name => tableNames.includes(name) && sides.dest.get(name)?.exists);
+    if (existingSequenceTables.length) {
+      try {
+        const result = await supabaseDb.query(buildSequenceStateSql(existingSequenceTables));
+        sequences = (result.rows || []).map(row => ({
+          table: row.table_name,
+          sequence: row.sequence_name,
+          lastValue: row.last_value === null ? null : Number(row.last_value),
+          isCalled: Boolean(row.is_called),
+          maxId: row.max_id === null ? null : Number(row.max_id),
+          needsReset: row.max_id !== null &&
+            (!row.is_called || Number(row.last_value) < Number(row.max_id))
+        }));
+      } catch (error) {
+        errors.push({ side: 'dest', phase: 'sequences', code: String(error?.code || 'SEQUENCE_STATE_FAILED') });
+      }
+    }
+  }
+
+  const tables = tableNames.map(name => {
+    const compared = compareTableState(name, sides.source.get(name), sides.dest.get(name));
+    const checkpoint = checkpointByTable.get(name);
+    compared.checkpoint.nextOffset = checkpoint ? Number(checkpoint.next_offset || 0) : 0;
+    compared.checkpoint.batches = checkpoint ? Number(checkpoint.batches || 0) : 0;
+    compared.remainingRows = compared.source.count === null
+      ? null
+      : Math.max(0, compared.source.count - compared.checkpoint.nextOffset);
+    return compared;
+  });
+
+  return {
+    status: 200,
+    payload: {
+      ok: true,
+      readOnly: true,
+      action: 'dry-run',
+      runId,
+      checksum: withChecksum,
+      configProblems: validateMigrationConfig(),
+      summary: {
+        tables: tables.length,
+        destMissing: tables.filter(table => !table.dest.exists).map(table => table.table),
+        sourceMissing: tables.filter(table => !table.source.exists).map(table => table.table),
+        schemaMismatch: tables.filter(table => !table.schemaMatch).map(table => table.table),
+        countMismatch: tables.filter(table => !table.countMatch).map(table => table.table),
+        checksumMismatch: withChecksum
+          ? tables.filter(table => !table.checksumMatch).map(table => table.table)
+          : null,
+        inSync: tables.filter(table => table.inSync).length,
+        sequencesNeedingReset: sequences.filter(entry => entry.needsReset).map(entry => entry.sequence)
+      },
+      sequences,
+      tables,
+      errors
+    }
+  };
 }
 
 export default async function handler(req, res) {
@@ -61,10 +236,19 @@ export default async function handler(req, res) {
         runIds: [...ALLOWED_RUN_IDS],
         maxBatchesPerCall: MAX_BATCHES_PER_CALL,
         maxPayloadBytes: MAX_PAYLOAD_BYTES,
-        tables: Object.entries(MIGRATION_TABLES).map(([name, config]) => ({
+        tableCount: MIGRATION_TABLE_ORDER.length,
+        tablesWithoutPrimaryKey: MIGRATION_TABLES_WITHOUT_PK,
+        sequences: MIGRATION_SEQUENCES,
+        configProblems: validateMigrationConfig(),
+        tables: MIGRATION_TABLE_ORDER.map((name, index) => ({
+          order: index + 1,
           name,
-          primaryKey: config.primaryKey,
-          batchSize: config.batchSize
+          primaryKey: MIGRATION_TABLES[name].primaryKey,
+          dependsOn: MIGRATION_TABLES[name].dependsOn,
+          checkpoint: checkpointOf(MIGRATION_TABLES[name]),
+          sequence: MIGRATION_TABLES[name].sequence?.name || null,
+          batchSize: MIGRATION_TABLES[name].batchSize,
+          columns: MIGRATION_TABLES[name].columns.length
         }))
       });
     }
@@ -80,11 +264,41 @@ export default async function handler(req, res) {
       return res.json({ ok: true, runId, tables: await getStatus(runId) });
     }
 
+    // Dry-run e somente leitura nos dois lados: sem confirmacao, sem escrita.
+    if (action === 'dry-run') {
+      const { status, payload } = await dryRun(body, runId);
+      return res.status(status).json(payload);
+    }
+
     if (!MIGRATION_ENABLED) {
       return res.status(410).json({ ok: false, code: 'MIGRATION_DISABLED' });
     }
-    if (!['run', 'probe'].includes(action) || body.confirm !== MIGRATION_CONFIRMATION) {
+    if (!['run', 'probe', 'sequences'].includes(action) || body.confirm !== MIGRATION_CONFIRMATION) {
       return res.status(400).json({ ok: false, code: 'MIGRATION_CONFIRMATION_REQUIRED' });
+    }
+
+    // Ajuste pos-carga das sequences BIGSERIAL no destino (setval = MAX(id)).
+    if (action === 'sequences') {
+      const requested = body.tables === undefined
+        ? MIGRATION_SEQUENCES.map(entry => entry.table)
+        : selectedTables(body);
+      if (!requested) {
+        return res.status(400).json({ ok: false, code: 'MIGRATION_TABLE_NOT_ALLOWED' });
+      }
+      const targets = requested.filter(name => MIGRATION_TABLES[name].sequence);
+      const adjusted = [];
+      for (const name of targets) {
+        const result = await supabaseDb.query(buildSequenceResetSql(name));
+        const row = result.rows?.[0] || {};
+        adjusted.push({
+          table: name,
+          sequence: MIGRATION_TABLES[name].sequence.name,
+          sequenceValue: row.sequence_value === null || row.sequence_value === undefined
+            ? null : Number(row.sequence_value),
+          maxId: row.max_id === null || row.max_id === undefined ? null : Number(row.max_id)
+        });
+      }
+      return res.json({ ok: true, action: 'sequences', runId, adjusted });
     }
 
     const tableName = String(body.table || '');
@@ -183,6 +397,7 @@ export default async function handler(req, res) {
       ok: true,
       runId,
       table: tableName,
+      order: MIGRATION_TABLE_ORDER.indexOf(tableName) + 1,
       sourceRows: totalSourceRows,
       processedRows,
       insertedRows,

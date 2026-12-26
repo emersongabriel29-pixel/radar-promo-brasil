@@ -1,4 +1,5 @@
-import { config,db,scheduler } from 'hatchable';
+import { config, scheduler } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 import { WHATSAPP_CHANNEL_ENABLED_CONFIG } from 'lib/whatsapp-destination-core.js';
 import { getOrCreateAccount as getAccount,starter } from 'lib/accounts.js';
 import { moneyCents,timeValue,colorValue,booleanValue,httpsUrl,mediaUrl } from 'lib/validation.js';

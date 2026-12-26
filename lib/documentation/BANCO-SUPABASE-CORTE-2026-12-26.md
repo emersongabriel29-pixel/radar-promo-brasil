@@ -106,3 +106,121 @@ bruto repetido (snapshots intra-dia >90d, raw_data terminal >90d,
 webhook_events processados >180d, cache de IA >30d) só após backup
 externo verificado do dia + quarentena. Export externo mensal com
 manifesto SHA-256 e restore isolado testado.
+
+## Frente A — roteamento completo dos imports de db (2026-12-26)
+
+Passo 4 do roteiro de corte executado em código local (clone de
+migração, sem push/deploy, coleta/publicação seguem desligadas):
+138 arquivos de produção (`api/`, `lib/` e `server.js`) que importavam
+`db` direto de `hatchable` passaram a importar do adaptador
+`lib/radar-db.js` (padrão já usado por `api/ai/card/[id].js` e
+`api/admin/db-provider-health.js`; `server.js` usa `./lib/radar-db.js`).
+Demais imports (`config`, `storage`, `scheduler`, `ai`, `email`,
+`webhooks`, `browser`) continuam vindos de `hatchable`. Com as três
+flags desligadas o comportamento é idêntico: o adaptador delega ao
+Hatchable.
+
+Exceções nomeadas (únicos imports diretos restantes, provados pelo
+teste-guarda em `tests/db-provider-fase-bc.test.mjs`, que falha se
+arquivo de produção importar `db` de `hatchable` fora desta lista ou
+se uma exceção deixar de importar):
+
+- `lib/radar-db.js` — o próprio adaptador, quem decide o provedor.
+- `api/admin/supabase-migration.js` — `db as sourceDb` é a FONTE da
+  migração/reconciliação (Hatchable) e o destino é a ponte Supabase;
+  rotear a fonte pelo adaptador faria, após o corte, a migração ler
+  do Supabase para o Supabase.
+
+Considerados e roteados pelo adaptador (não são exceção): backup
+(`lib/backups.js`, `api/backups.js` — backup segue o provedor ativo;
+antes do corte é o Hatchable, depois passa a ser o Supabase, que é o
+banco vivo) e health de provedor (`api/admin/db-provider-health.js`
+já usava o adaptador; o probe direto da ponte em
+`api/admin/supabase-health.js`/`db-provider-health.js` importa
+`lib/supabase-db.js`, não o Hatchable).
+
+A flag `supabase_routing_complete` continua `default = false`: o
+roteamento está completo no código e provado pelo teste-guarda, mas
+ligar a flag faz parte do corte (passo 6), decisão de Emerson após
+reconciliação/RLS/backup. Sincronização Hatchable↔GitHub deste
+roteamento: pendente (trabalho local, sem push nesta frente).
+Rollback: reverter o commit do roteamento; sem escrita nova em
+nenhum banco, pois as flags não mudaram.
+
+## Frente D — migrador ampliado para 68 tabelas + pacote de corte (2026-12-26)
+
+Passo 5 do roteiro (reconciliação) preparado em código local sobre a
+Frente A (`ba9a0b1`), sem push/deploy e sem tocar em nenhum banco:
+`lib/supabase-migration.js` + `api/admin/supabase-migration.js` saem de
+17 para as **68 tabelas** de usuário (67 do inventário de 2026-11-08 +
+`ingestion_batches`; `standalone_session_revocations` existe só na
+migration 022 e não está no banco vivo, fora da allowlist).
+Colunas/PK/FK reconstruídas das migrations e conferidas contra a
+allowlist anterior: 17/17 idênticas, exceto `offers.sub_id` (migration
+048), que faltava e entrou (offers: 40 → 41 colunas).
+
+- **Ordem segura de FK**: a ordem das chaves de `MIGRATION_TABLES`
+  (`MIGRATION_TABLE_ORDER`) põe toda tabela depois das que suas FKs
+  referenciam (`dependsOn` por tabela; `validateMigrationConfig()`
+  prova e o GET da rota expõe ordem/dependências). Começa em
+  `accounts` → `categories` → `promo_groups` → `monitors` → `offers`
+  → conexões → `schedules` → `publications` → `click_events`…
+- **PK/checkpoint por tabela**: as 68 têm PK (simples ou composta);
+  checkpoint = offset da leitura ordenada pela PK, gravado na mesma
+  transação do upsert em `private.radar_full_migration_batches`.
+  Tabela sem PK futura só migra se declarar `uniqueKey` (índice único
+  não parcial NOT NULL) como alvo do `ON CONFLICT`; sem PK e sem
+  uniqueKey o migrador falha fechado
+  (`MIGRATION_TABLE_WITHOUT_CONFLICT_KEY`), nunca duplica em retomada.
+- **Sequences nomeadas** para ajuste pós-carga (6 BIGSERIAL):
+  `activity_log_id_seq`, `click_events_id_seq`, `lead_events_id_seq`,
+  `meli_notification_events_id_seq`, `security_events_id_seq`,
+  `webhook_events_id_seq`. Ação confirmada `sequences` faz
+  `setval = MAX(id)` no destino; o dry-run reporta `needsReset`.
+- **Dry-run somente leitura** (`action=dry-run`, sem confirmação, só
+  SELECT nos dois lados): schema (colunas/PK da fonte via
+  `current_schema()` sem JOIN em `information_schema`; destino via
+  `public` + `pg_constraint`), contagens (UNION ALL só das tabelas
+  existentes em cada lado), checksum por tabela (md5 por linha sobre
+  `jsonb_build_object` das colunas da allowlist, agregado na ordem da
+  PK, `TimeZone=UTC` forçado na consulta — comparável entre sessões),
+  checkpoint/remaining por run e estado das sequences. Erro por
+  tabela/fase é reportado sem derrubar o dry-run; tabela faltante no
+  destino (as 6) aparece em `summary.destMissing`. Checksum das
+  tabelas grandes de descoberta é varredura completa: pode ser
+  desligado com `checksum:false` ou limitado com `tables:[...]`.
+- **Run ids novos do corte**: `supabase-corte-20261226-pass1` (padrão)
+  e `-pass2`; os de 2026-12-03 seguem aceitos para status, mas o
+  checkpoint antigo pularia offsets sem recopiar linhas alteradas.
+- **DDL das 6 tabelas revisado e commitado**
+  (`supabase/migrations/20261226_corte_6_tabelas.sql`): colunas/PK
+  conferem com as migrations; correção da revisão — a FK
+  `offers → monitors` nasce **NOT VALID** porque `offers` já tem dados
+  no destino e `monitors` nasce vazia (validar na criação falharia);
+  `VALIDATE CONSTRAINT` roda depois da cópia de `monitors`. Arquivo
+  provado em PGlite: aplica 2× (idempotente), RLS ligado nas 6 sem
+  policy, FK valida após a cópia.
+
+Pacote de corte, na ordem (nada executado nesta frente):
+1. Emerson (ou agente com o painel) cola o DDL das 6 tabelas no SQL
+   Editor do Supabase e confere as consultas de verificação do arquivo
+   (RLS=true nas 6, nenhuma policy). A bridge não executa DDL.
+2. Sincronizar este código GitHub ↔ Hatchable (hash) e deployar com as
+   três flags ainda desligadas.
+3. `action=dry-run` (checksum ligado): confirmar `destMissing` vazio;
+   qualquer drift de coluna/PK que ele apontar nas 62 tabelas antigas
+   vira DDL adicional no painel antes de copiar.
+4. Cópia tabela a tabela na ordem do GET (`action=run` confirmado,
+   retomável pelo checkpoint), com escrita congelada como hoje.
+5. `action=sequences` + `ALTER TABLE public.offers VALIDATE
+   CONSTRAINT fk_offer_tenant_monitor` no painel.
+6. Dry-run final: `inSync` nas 68 (schema+contagem+checksum) antes de
+   ligar as três flags juntas (passo 6 do roteiro).
+
+Alerta de cota, sem expurgo: a fonte tem ~445MB e a cota Free do
+Supabase é 500MB; o destino já guarda cópia parcial de dezembro, mas
+descoberta (`affiliate_discovery_items`/`snapshots`, ~336MB na fonte)
+pode estourar a cota na cópia completa. O migrador não apaga nada em
+nenhum lado; expurgo/retenção é decisão separada de Emerson, e o
+dry-run (contagens dos dois lados) é a medição para decidir.
+Rollback: reverter o commit local; nenhum banco foi alterado.

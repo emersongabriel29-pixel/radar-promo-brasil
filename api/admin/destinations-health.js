@@ -1,4 +1,4 @@
-import { db } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 import { destinationsHealth } from 'lib/destinations-health.js';
 import { createKeyedRateLimiter, enforcePublicRateLimit } from 'lib/security.js';
 

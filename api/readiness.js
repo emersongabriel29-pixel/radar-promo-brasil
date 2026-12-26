@@ -1,4 +1,5 @@
-import { config, db } from 'hatchable';
+import { config } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 import { getQueueHealth } from 'lib/queue-health.js';
 import { getStorageQuota } from 'lib/data-limits.js';
 

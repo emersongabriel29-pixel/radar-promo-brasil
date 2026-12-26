@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { db, getDb, startScheduler, stopScheduler } from './hatchable/index.js';
+import { getDb, startScheduler, stopScheduler } from './hatchable/index.js';
+import { db } from './lib/radar-db.js';
 import { applySecurityHeaders, createRateLimiter, parseTrustProxyHops } from './lib/security.js';
 import { authenticate, login, logout, loginPage, validateAuthConfiguration, constantEqual } from './server/standalone-auth.js';
 

@@ -1,4 +1,5 @@
-import { db, browser } from 'hatchable';
+import { browser } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 import { httpsUrl } from 'lib/validation.js';
 import { createKeyedRateLimiter } from 'lib/security.js';
 

@@ -1,4 +1,5 @@
-import { db, config, webhooks } from 'hatchable';
+import { config, webhooks } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 import { enqueueMatches } from 'lib/autopilot.js';
 import { eligiblePublication } from 'lib/delivery.js';
 

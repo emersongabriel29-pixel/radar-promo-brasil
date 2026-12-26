@@ -1,4 +1,5 @@
-import { ai, db } from 'hatchable';
+import { ai } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 
 // Consumo/custo global de IA (sem escopo de conta): somente admin.
 // Membro comum não lê custo global nem o ledger inteiro (auditoria 2026-12-26 §1).

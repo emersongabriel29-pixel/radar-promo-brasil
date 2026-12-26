@@ -1,4 +1,5 @@
-import { db, storage } from 'hatchable';
+import { storage } from 'hatchable';
+import { db } from 'lib/radar-db.js';
 import { publicFeedImages } from 'lib/feed-images.js';
 import { createPublicFeedHandler } from 'lib/public-offers-feed.js';
 import { createKeyedRateLimiter, enforcePublicRateLimit } from 'lib/security.js';
