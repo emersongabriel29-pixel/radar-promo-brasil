@@ -8,6 +8,8 @@
 
 ## Documentos vigentes
 
+- [Regra das 48 horas: expiração automática de ofertas sem preço oficial — 25/12/2026](./REGRA-48H-EXPIRACAO-OFERTAS-2026-12-25.md)
+
 - [Segurança Fase 1 (Frente C): safeUrl, SSRF viável, headers/CSP report-only, rate limit e RLS deny-by-default preparado — 25/12/2026](./SEGURANCA-FASE1-2026-12-25.md)
 
 - [Continuidade do site: centavos, candidato v4 e pendências de lançamento — 02/12/2026](./CONTINUIDADE-SITE-2026-12-02.md)

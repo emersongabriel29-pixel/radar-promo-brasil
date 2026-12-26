@@ -134,6 +134,17 @@ export default async function(req,res){
       const item=txt(b.id,100),status=txt(b.status,20),table={offer:'offers',group:'promo_groups',publication:'publications',monitor:'monitors',queue:'queues',schedule:'schedules'}[entity];
       if(!table||!allowed[entity]?.includes(status))return res.status(400).json({error:'Status ou ação inválida.'});
       if(entity==='schedule'){const changed=await setScheduleStatus(a.id,item,status);return res.json({ok:true,...changed});}
+      if(entity==='offer'&&['APPROVED','PUBLISHED','SCHEDULED'].includes(status)){
+        // Regra das 48 horas (2026-12-25): oferta expirada (ARCHIVED) só
+        // volta ao catálogo com nova revalidação de preço oficial ≤48h
+        // além desta aprovação humana explícita. Snapshot diário não conta.
+        const currentState=(await db.query('SELECT status FROM offers WHERE id=$1 AND account_id=$2',[item,a.id])).rows[0];
+        if(!currentState)return res.status(404).json({error:'Oferta não encontrada.'});
+        if(String(currentState.status||'').toUpperCase()==='ARCHIVED'){
+          const fresh=(await db.query("SELECT ph.id FROM offer_price_history ph WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type='OFFICIAL_API' AND ph.verified_at>now()-interval '48 hours' LIMIT 1",[a.id,item])).rows[0];
+          if(!fresh)return res.status(412).json({error:'Oferta expirada pela regra das 48 horas: revalide o preço na API oficial (nova coleta) antes de aprovar novamente.'});
+        }
+      }
       if(entity==='offer'&&status==='APPROVED'){
         const currentOffer=(await db.query('SELECT classification_status FROM offers WHERE id=$1 AND account_id=$2',[item,a.id])).rows[0];
         if(!currentOffer)return res.status(404).json({error:'Oferta não encontrada.'});

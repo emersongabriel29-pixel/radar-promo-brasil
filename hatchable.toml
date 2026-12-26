@@ -314,3 +314,12 @@ description = "Token Bearer exclusivo para leitura autenticada do feed público 
 [[cron]]
 path = "/api/jobs/price-history-snapshot"
 schedule = "17 9 * * *"
+
+# Regra das 48 horas (Emerson, 2026-12-25): oferta ativa sem revalidação
+# de preço oficial (OFFICIAL_API) há mais de 48h é excluída do catálogo/
+# fila por expiração reversível (ARCHIVED + marcador, sem DELETE).
+# De hora em hora (mínimo do plano Free), lote limitado, só expiração —
+# não religa coleta nem publicação.
+[[cron]]
+path = "/api/jobs/offer-expiry-48h"
+schedule = "23 * * * *"
