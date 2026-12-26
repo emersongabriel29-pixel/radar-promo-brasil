@@ -19,14 +19,16 @@ const isHttps = value => {
 
 /**
  * Automated quality gate for AliExpress drafts.
- * Auto-approves offers with factual product identity, current price and a valid affiliate destination.
+ * Fase 1 (2026-12-25): valida tecnicamente (validation_status='VALIDATED') e
+ * deixa a oferta PENDING aguardando aprovação humana explícita — nunca marca
+ * status='APPROVED' automaticamente.
  */
 export default async function handler(req, res) {
   const rows = (await db.query(
-    "SELECT id,account_id,title,original_price,current_price,discount_percent,affiliate_url,image_url,product_url,status,classification_reason FROM offers WHERE source='ALIEXPRESS' AND status='PENDING' AND COALESCE(classification_reason,'')<>'MEDICATION_PUBLICATION_EXCLUDED' AND COALESCE(validation_status,'') IN ('PENDING','PENDING_REVIEW','VALIDATED','NEEDS_REVIEW','') ORDER BY COALESCE(radar_score,score,0) DESC, score DESC, created_at ASC LIMIT 30"
+    "SELECT id,account_id,title,original_price,current_price,discount_percent,affiliate_url,image_url,product_url,status,classification_reason FROM offers WHERE source='ALIEXPRESS' AND status='PENDING' AND COALESCE(classification_reason,'')<>'MEDICATION_PUBLICATION_EXCLUDED' AND COALESCE(classification_reason,'') NOT LIKE '%AUTO_VALIDATED_AWAITING_HUMAN_APPROVAL%' AND COALESCE(validation_status,'') IN ('PENDING','PENDING_REVIEW','VALIDATED','NEEDS_REVIEW','') ORDER BY COALESCE(radar_score,score,0) DESC, score DESC, created_at ASC LIMIT 30"
   )).rows;
-  const result = { ok: true, scanned: rows.length, validated: 0, approved: 0, needsReview: 0, medicationExcluded: 0, providerRestricted: 0, rejected: 0, unchanged: 0, failed: 0, publicationTriggered: false, queued: 0, telegramQueued: 0, whatsappQueued: 0, messagesSent: 0 };
-  const approvedAccounts = new Set();
+  const result = { ok: true, scanned: rows.length, validated: 0, approved: 0, awaitingHumanApproval: 0, needsReview: 0, medicationExcluded: 0, providerRestricted: 0, rejected: 0, unchanged: 0, failed: 0, publicationTriggered: false, queued: 0, telegramQueued: 0, whatsappQueued: 0, messagesSent: 0 };
+  const validatedAccounts = new Set();
   for (const offer of rows) {
     try {
       if (isMedicationProduct({title:offer.title,productUrl:offer.product_url})) {
@@ -56,19 +58,21 @@ export default async function handler(req, res) {
         continue;
       }
       const score = offerScore({ title: offer.title, currentPrice: Math.round(current), originalPrice: Math.round(original) });
+      // Fase 1: sem status='APPROVED' automático; fica PENDING para revisão
+      // humana, com o marcador abaixo para não ser reprocessada a cada ciclo.
       await db.query(
-        "UPDATE offers SET status='APPROVED',validation_status='VALIDATED',discount_percent=$1,score=COALESCE(radar_score,$2),radar_score=COALESCE(radar_score,$2),classification_reason=COALESCE(classification_reason,$3),updated_at=now() WHERE id=$4 AND account_id=$5 AND status='PENDING'",
-        [discount, score, 'Requisitos automáticos aprovados; elegível para publicação automática AliExpress.', offer.id, offer.account_id]
+        "UPDATE offers SET validation_status='VALIDATED',discount_percent=$1,score=COALESCE(radar_score,$2),radar_score=COALESCE(radar_score,$2),classification_reason=COALESCE(NULLIF(classification_reason,'')||'; ','')||$3,updated_at=now() WHERE id=$4 AND account_id=$5 AND status='PENDING'",
+        [discount, score, 'AUTO_VALIDATED_AWAITING_HUMAN_APPROVAL: requisitos automáticos validados; aguardando aprovação humana.', offer.id, offer.account_id]
       );
       result.validated++;
-      result.approved++;
-      approvedAccounts.add(offer.account_id);
+      result.awaitingHumanApproval++;
+      validatedAccounts.add(offer.account_id);
     } catch (error) {
       result.failed++;
       console.error('aliexpress review validation failed', String(error?.code || error?.name || 'ERROR').slice(0, 60));
     }
   }
-  for (const accountId of approvedAccounts) {
+  for (const accountId of validatedAccounts) {
     try {
       const queued = await enqueueMatches(accountId, '', { source: 'ALIEXPRESS' });
       result.queued += queued.queued || queued.published || 0;

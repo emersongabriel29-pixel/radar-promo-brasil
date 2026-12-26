@@ -3,6 +3,7 @@ import { ai, db } from 'hatchable';
 import { generateGeminiText } from 'lib/gemini.js';
 import { meliGet } from 'lib/direct-connectors.js';
 import { isSetupRequired } from 'lib/media.js';
+import { estimateTextTokens,isAiBudgetBlocked,reservePaidAiCall } from 'lib/ai-budget.js';
 
 export const access='member';
 export const methods=['POST'];
@@ -112,7 +113,7 @@ export default async function(req,res){
     const requestedProvider=['openai','gemini'].includes(b.scriptProvider)?b.scriptProvider:'local';
     const price=Number.isFinite(Number(p.price))&&p.price!=null?Number(p.price):null;
     const facts={title,price,condition:clean(p.condition,30),attributes,dataSource:source};
-    let script=buildLocalScript({title,attributes,duration,voice,style,destination,notes}),model='template-local';
+    let script=buildLocalScript({title,attributes,duration,voice,style,destination,notes}),model='template-local',budgetNotice='';
     if(requestedProvider!=='local'){
       const prompt=[
         'Crie roteiro curto vertical de produto em português do Brasil.',
@@ -123,17 +124,20 @@ export default async function(req,res){
       model=requestedProvider==='openai'?'gpt-mini':'gemini';
       try{
         if(model==='gemini'&&await checkGeminiCooldown())return res.status(429).json({error:'Gemini em pausa para respeitar a cota gratuita.'});
+        if(model!=='gemini')await reservePaidAiCall({provider:'hatchable-ai',purpose:'radar-video-ia-script',estimatedTokens:estimateTextTokens({textChars:prompt.length,maxOutputTokens:1800})});
         const generated=await (model==='gemini'?generateGeminiText:ai.generateText)({purpose:'radar-video-ia-script',model,userId:String(req.member.id),maxTokens:1800,system:'Roteirista de vídeos curtos, preciso e transparente. Não invente fatos de produto.',prompt,signal:AbortSignal.timeout(60000)});
         const generatedText=clean(generated.text,9000);
         if(!generatedText||generated.finishReason==='length')return res.status(502).json({error:'O provedor não produziu um roteiro completo. Tente novamente ou selecione o modo local.'});
         script=generatedText;
       }catch(error){
-        if(model==='gemini'&&/429|quota|rate.?limit|resource_exhausted/i.test(String(error?.message||'')))await registerGeminiQuotaError();
-        if(isSetupRequired(error))return res.status(412).json({error:'O provedor escolhido não está configurado. Escolha o modo local ou configure a credencial do provedor.',code:'AI_SETUP_REQUIRED'});
-        throw error;
+        // Teto de IA paga: mantém o roteiro local determinístico, sem custo.
+        if(isAiBudgetBlocked(error)){model='template-local';budgetNotice=error.message+' Roteiro local aplicado.';}
+        else if(model==='gemini'&&/429|quota|rate.?limit|resource_exhausted/i.test(String(error?.message||'')))await registerGeminiQuotaError();
+        if(!isAiBudgetBlocked(error)&&isSetupRequired(error))return res.status(412).json({error:'O provedor escolhido não está configurado. Escolha o modo local ou configure a credencial do provedor.',code:'AI_SETUP_REQUIRED'});
+        if(!isAiBudgetBlocked(error))throw error;
       }
     }
-    return res.json({ok:true,product:{itemId:resolved.itemId,title,price:facts.price,imageUrl,productUrl,attributes,dataSource:source},script,model,stage:'SCRIPT_READY',published:false,videoRendered:false,notice:[apiWarning,requestedProvider==='local'?'Roteiro montado localmente, sem chamadas externas.':('Roteiro gerado pelo provedor selecionado: '+requestedProvider+'. O uso pode consumir créditos do projeto.'),'Avatar, tendências verificadas e publicação ainda não foram implementados.'].filter(Boolean).join(' ')});
+    return res.json({ok:true,product:{itemId:resolved.itemId,title,price:facts.price,imageUrl,productUrl,attributes,dataSource:source},script,model,stage:'SCRIPT_READY',published:false,videoRendered:false,notice:[apiWarning,budgetNotice,requestedProvider==='local'||budgetNotice?'Roteiro montado localmente, sem chamadas externas.':('Roteiro gerado pelo provedor selecionado: '+requestedProvider+'. O uso pode consumir créditos do projeto.'),'Avatar, tendências verificadas e publicação ainda não foram implementados.'].filter(Boolean).join(' ')});
   }catch(e){
     console.error('ai/video-ia',JSON.stringify({status:Number(e?.status)||0,code:clean(e?.code||e?.message,80)}));
     if(isSetupRequired(e))return res.status(412).json({error:'O provedor selecionado não está configurado. Escolha o modo local ou configure a credencial do provedor.',code:'AI_SETUP_REQUIRED'});

@@ -1,6 +1,7 @@
 import { db } from 'hatchable';
 import { generateGeminiText } from 'lib/gemini.js';
 import { checkGeminiCooldown, registerGeminiQuotaError } from 'lib/radar-ai-guard.js';
+import { isAiBudgetBlocked } from 'lib/ai-budget.js';
 export const access='member';
 export const methods=['POST'];
 const clean=(v,n=500)=>String(v??'').trim().slice(0,n);
@@ -19,5 +20,5 @@ export default async function(req,res){
     }});
     if(r.finishReason==='length')return res.status(502).json({error:'Resposta incompleta. Faça uma pergunta mais específica.'});
     return res.json({ok:true,answer:clean(r.text,8000),model:r.model,steps:(r.steps||[]).length,notice:'Consultas somente de leitura. Nenhuma ação foi executada.'});
-  }catch(e){const message=String(e?.message||'');console.error('radar-assistant',message.slice(0,300));if(/429|quota|rate.?limit|resource_exhausted/i.test(message)){await registerGeminiQuotaError();return res.status(429).json({error:'A cota gratuita do Gemini foi atingida. O assistente entrou em pausa temporária para evitar novas tentativas.',retryAfter:'6 horas'});}return res.status(502).json({error:'Assistente indisponível. Verifique a configuração do Gemini e tente novamente.'});}
+  }catch(e){if(isAiBudgetBlocked(e))return res.status(429).json({error:e.message,code:e.code});const message=String(e?.message||'');console.error('radar-assistant',message.slice(0,300));if(/429|quota|rate.?limit|resource_exhausted/i.test(message)){await registerGeminiQuotaError();return res.status(429).json({error:'A cota gratuita do Gemini foi atingida. O assistente entrou em pausa temporária para evitar novas tentativas.',retryAfter:'6 horas'});}return res.status(502).json({error:'Assistente indisponível. Verifique a configuração do Gemini e tente novamente.'});}
 }

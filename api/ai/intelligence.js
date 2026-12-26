@@ -2,6 +2,7 @@ import { db } from 'hatchable';
 import { generateGeminiText } from 'lib/gemini.js';
 import { calculateRadarScore } from 'lib/radar.js';
 import { checkGeminiCooldown, registerGeminiQuotaError } from 'lib/radar-ai-guard.js';
+import { isAiBudgetBlocked } from 'lib/ai-budget.js';
 
 export const access = 'member';
 export const methods = ['POST'];
@@ -76,6 +77,7 @@ export default async function(req,res){
     }
     return res.status(400).json({error:'Ação inválida. Use offer_review, duplicate_scan, performance_insights ou campaign_plan.'});
   }catch(e){
+    if(isAiBudgetBlocked(e))return res.status(429).json({error:e.message,code:e.code});
     if(/429|quota|rate.?limit|resource_exhausted/i.test(String(e?.message||'')))await registerGeminiQuotaError();
     console.error('radar-intelligence',JSON.stringify({action,code:clean(e.code||e.name,60)}));
     const status=e.code==='AI_TRUNCATED'?502:e.code==='GEMINI_COOLDOWN'?429:/setup|required|provider|credential|spend_limit/i.test(String(e.message||''))?412:502;

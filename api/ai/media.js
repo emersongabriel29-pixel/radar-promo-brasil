@@ -1,6 +1,7 @@
 import { config,db,scheduler } from 'hatchable';
 import { runwayCall,geminiVideoCall } from 'lib/direct-connectors.js';
 import { clean,isRateLimit,isSetupRequired,mediaRatio,safePublicUrl } from 'lib/media.js';
+import { isAiBudgetBlocked } from 'lib/ai-budget.js';
 
 export const access='member';
 export const methods=['GET','POST'];
@@ -60,6 +61,7 @@ export default async function(req,res){
     return res.status(202).json({ok:true,jobId:id,status:'PROCESSING',provider,message:provider==='GOOGLE'?'Solicitação enviada ao Google Gemini. A geração pode gerar cobrança conforme o plano da API.':'Renderização Runway iniciada. A geração pode consumir créditos.'});
   }catch(error){
     console.error('ai/media',error);
+    if(isAiBudgetBlocked(error))return res.status(429).json({error:error.message,code:error.code});
     if(isSetupRequired(error))return res.status(412).json({error:provider==='GOOGLE'?'Configure GEMINI_API_KEY em Configurações do projeto → APIs.':'Conecte a API do Runway em Configurações do projeto → APIs para renderizar vídeos reais.',connection:provider==='GOOGLE'?'GEMINI':'RUNWAY'});
     if(isRateLimit(error))return res.status(429).json({error:'O provedor de vídeo atingiu um limite ou cota. Confira o painel de uso antes de tentar novamente.'});
     return res.status(502).json({error:'Não foi possível iniciar a renderização do vídeo.'});

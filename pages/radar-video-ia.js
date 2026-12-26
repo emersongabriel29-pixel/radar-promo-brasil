@@ -1,8 +1,9 @@
+import { applyPageSecurityHeaders } from 'lib/security.js';
 export const access='member';
 export const methods=['GET'];
 
 export default function(req,res){
-  res.setHeader('Content-Type','text/html; charset=utf-8');
+  applyPageSecurityHeaders(res);res.setHeader('Content-Type','text/html; charset=utf-8');
   res.send(String.raw`<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -56,6 +57,7 @@ main{max-width:1280px;margin:auto;padding:28px clamp(14px,3vw,36px) 60px}a{color
 <p class="small" style="margin-top:22px">Ainda não incluídos: extração automática em Shopee/Amazon/Magalu, avatar, tendências verificadas e publicação por API oficial. Nenhum dos botões publica ou executa workflows do n8n.</p>
 </main>
 <script>
+const safeUrl=v=>{try{const u=new URL(String(v??''),location.origin);if(u.username||u.password)return '';if(u.protocol==='https:')return u.href;if(u.origin===location.origin&&(u.protocol==='http:'||u.protocol==='blob:'))return u.href;return '';}catch{return '';}};
 const form=document.getElementById('form'),statusEl=document.getElementById('status'),submit=document.getElementById('submit'),candidateBox=document.getElementById('candidateBox'),candidateSelect=document.getElementById('candidateSelect');
 form.addEventListener('submit',async e=>{
  e.preventDefault();submit.disabled=true;statusEl.textContent='Resolvendo link e analisando produto…';
@@ -70,9 +72,9 @@ form.addEventListener('submit',async e=>{
    candidateBox.style.display='block';if(data.profileUrl)document.getElementById('url').value=data.profileUrl;statusEl.textContent='Encontrei '+data.candidates.length+' produtos no perfil. Escolha um produto e clique novamente em “Analisar link e gerar roteiro”.';document.getElementById('script').textContent='Selecione um produto para continuar.';return;
   }
   candidateBox.style.display='none';
-  const p=data.product;document.getElementById('image').src=p.imageUrl;document.getElementById('title').textContent=p.title;
+  const p=data.product;document.getElementById('image').src=safeUrl(p.imageUrl);document.getElementById('title').textContent=p.title;
   document.getElementById('facts').textContent='Preço informado pela fonte: '+(p.price==null?'não disponível':new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(p.price))+'\nFonte dos dados: '+(p.dataSource==='official_api'?'API oficial':'cartão do perfil de afiliado; preço e especificações não confirmados')+'\nO link abaixo preserva o rastreamento de afiliado.';
-  document.getElementById('source').href=p.productUrl;document.getElementById('source').textContent='Abrir link de afiliado do produto';document.getElementById('product').style.display='block';
+  document.getElementById('source').href=safeUrl(p.productUrl)||'#';document.getElementById('source').textContent='Abrir link de afiliado do produto';document.getElementById('product').style.display='block';
   document.getElementById('script').textContent=data.script;document.getElementById('copy').style.display='inline-block';scriptReady=true;updateAiRenderButton();statusEl.textContent='Roteiro gerado para revisão. '+(data.notice||'')+' Nenhuma publicação foi feita.';
   renderStatus.textContent='Roteiro pronto. A prévia local é gratuita. O provedor selecionado só será chamado após clique explícito.';
  }catch(err){statusEl.textContent=err.message;document.getElementById('script').textContent='Roteiro não gerado.'}
@@ -132,7 +134,7 @@ async function pollAiJob(jobId){
    if(!response.ok)throw new Error(job.error||'Falha ao consultar o vídeo.');
    if(job.status==='COMPLETED'||job.status==='FALLBACK_COMPLETED'){
     if(!job.url)throw new Error('A renderização terminou sem arquivo disponível.');
-    const video=document.getElementById('aiVideo'),download=document.getElementById('aiDownload');video.src=job.url;video.hidden=false;video.load();download.href=job.url;download.download='radar-video-ia-'+jobId+'.mp4';download.hidden=false;currentAiJobId='';currentAiProvider='RUNWAY';document.getElementById('videoProvider').disabled=false;updateAiRenderButton();renderStatus.textContent='Vídeo pronto. Revise as imagens e alegações antes de publicar.';return;
+    const video=document.getElementById('aiVideo'),download=document.getElementById('aiDownload');video.src=safeUrl(job.url);video.hidden=false;video.load();download.href=safeUrl(job.url)||'#';download.download='radar-video-ia-'+jobId+'.mp4';download.hidden=false;currentAiJobId='';currentAiProvider='RUNWAY';document.getElementById('videoProvider').disabled=false;updateAiRenderButton();renderStatus.textContent='Vídeo pronto. Revise as imagens e alegações antes de publicar.';return;
    }
    if(job.status==='FAILED')throw new Error(job.lastError||'O provedor não concluiu o vídeo.');
    renderStatus.textContent=(currentAiProvider==='GOOGLE'?'Google Gemini: ':'Runway: ')+(job.status||'PROCESSING')+'. Verificação '+(attempt+1)+' de 40.';

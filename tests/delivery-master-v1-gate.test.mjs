@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { eligiblePublication, claimStatements } from '../lib/delivery.js';
+
+// Fase 1 segura (2026-12-25): master_v1 não contorna aprovação humana nem
+// preço oficial ≤24h. Estes testes travam o contrato SQL de elegibilidade
+// usado por todos os claims (Telegram, WhatsApp, hourly, n8n).
+const autopilot = readFileSync(new URL('../lib/autopilot.js', import.meta.url), 'utf8');
+const telegramJob = readFileSync(new URL('../api/jobs/telegram.js', import.meta.url), 'utf8');
+
+test('master_v1 + oferta não aprovada (PENDING/NEEDS_REVIEW/READY) não é elegível', () => {
+  assert.doesNotMatch(eligiblePublication, /'PENDING'|'NEEDS_REVIEW'/);
+  // Nenhum ramo aceita status de oferta fora de APPROVED/PUBLISHED.
+  const statusLists = [...eligiblePublication.matchAll(/_offer\.status IN \(([^)]*)\)/g)].map(m => m[1]);
+  assert.ok(statusLists.length >= 3);
+  for (const list of statusLists) assert.equal(list, "'APPROVED','PUBLISHED'");
+});
+
+test('master_v1 + aprovada sem preço oficial ≤24h não é elegível (sem isenção master_v1)', () => {
+  assert.doesNotMatch(eligiblePublication, /eligibility_policy_version='master_v1' OR/);
+  assert.match(eligiblePublication, /p\.offer_id IS NULL OR EXISTS\(SELECT 1 FROM offer_price_history ph/);
+  assert.match(eligiblePublication, /ph\.source_type='OFFICIAL_API'/);
+  assert.match(eligiblePublication, /ph\.verified_at IS NOT NULL AND ph\.verified_at>now\(\)-interval '24 hours'/);
+  // Snapshot diário nunca satisfaz: só OFFICIAL_API entra no gate.
+  assert.doesNotMatch(eligiblePublication, /DAILY_SNAPSHOT/);
+});
+
+test('master_v1 + aprovada + preço oficial recente é elegível (imagem/classificação opcionais)', () => {
+  const masterBranch = eligiblePublication.match(/\(p\.eligibility_policy_version='master_v1'[\s\S]*?\)\s*OR/)[0];
+  assert.match(masterBranch, /verified_offer\.status IN \('APPROVED','PUBLISHED'\)/);
+  assert.match(masterBranch, /NULLIF\(trim\(verified_offer\.title\),''\) IS NOT NULL/);
+  assert.match(masterBranch, /verified_offer\.current_price>0/);
+  assert.match(masterBranch, /verified_offer\.affiliate_url/);
+  assert.doesNotMatch(masterBranch, /image_url|image_storage_key|classification_status/);
+});
+
+test('legacy mantém o comportamento (validação, classificação e imagem exigidas)', () => {
+  const legacyBranch = eligiblePublication.match(/\(COALESCE\(p\.eligibility_policy_version,'legacy'\)<>'master_v1'[\s\S]*?\)\)\)\)/)[0];
+  assert.match(legacyBranch, /verified_offer\.status IN \('APPROVED','PUBLISHED'\)/);
+  assert.match(legacyBranch, /validation_status IN \('VALIDATED','APPROVED'\)/);
+  assert.match(legacyBranch, /classification_status,''\) <> 'REVIEW'/);
+  assert.match(legacyBranch, /image_storage_key/);
+  assert.match(legacyBranch, /image_url/);
+});
+
+test('claim (Telegram e WhatsApp) herda os gates de aprovação e preço oficial', () => {
+  for (const sql of [claimStatements('pub', 'acc')[1].sql, claimStatements('pub', 'acc', null, '$5')[1].sql]) {
+    assert.doesNotMatch(sql, /'PENDING'|'NEEDS_REVIEW'/);
+    assert.match(sql, /source_type='OFFICIAL_API'/);
+    assert.match(sql, /interval '24 hours'/);
+  }
+});
+
+test('autopilot enfileira para revisão sem marcar a oferta como READY/publicável', () => {
+  assert.doesNotMatch(autopilot, /UPDATE offers SET status='READY'/);
+  assert.match(autopilot, /eligibility_policy_version:'master_v1'/);
+});
+
+test('job do Telegram só promove legacy→master_v1 de oferta aprovada e não altera o status dela', () => {
+  assert.doesNotMatch(telegramJob, /UPDATE offers o\s+SET status='READY'/);
+  assert.match(telegramJob, /AND o\.status IN \('APPROVED','PUBLISHED'\)/);
+  assert.doesNotMatch(telegramJob, /o\.status IN \('PENDING'/);
+});

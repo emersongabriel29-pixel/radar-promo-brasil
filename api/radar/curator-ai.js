@@ -2,6 +2,7 @@ import { db } from 'hatchable';
 import { generateGeminiText } from 'lib/gemini.js';
 import { calculateRadarScore } from 'lib/radar.js';
 import { checkGeminiCooldown, registerGeminiQuotaError } from 'lib/radar-ai-guard.js';
+import { isAiBudgetBlocked } from 'lib/ai-budget.js';
 
 export const access = 'member';
 export const methods = ['POST'];
@@ -110,6 +111,7 @@ export default async function(req, res) {
       notice: 'Análise consultiva. Não aprova, agenda, altera ofertas nem publica mensagens.'
     });
   } catch (error) {
+    if(isAiBudgetBlocked(error))return res.status(429).json({error:error.message,code:error.code});
     if(/429|quota|rate.?limit|resource_exhausted/i.test(String(error?.message||'')))await registerGeminiQuotaError();
     const message = String(error?.message || '');
     const setup = /setup|configured|credential|provider|API key|not configured/i.test(message);

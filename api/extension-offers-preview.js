@@ -1,4 +1,10 @@
 import { db, browser } from 'hatchable';
+import { httpsUrl } from 'lib/validation.js';
+import { createKeyedRateLimiter } from 'lib/security.js';
+
+// Rota pública que abre sessão de browser: limite por token (defesa em
+// profundidade por instância; ver lib/security.js).
+const previewLimiter=createKeyedRateLimiter({windowMs:60_000,max:10});
 
 export const access = 'public';
 export const methods = ['POST'];
@@ -33,6 +39,8 @@ export default async function handler(req,res){
     const token=(await db.query("SELECT id,account_id,label FROM extension_api_tokens WHERE token_hash=$1 AND revoked_at IS NULL LIMIT 1",[tokenHash])).rows[0];
     if(!token)return res.status(401).json({ok:false,error:'Token revogado ou inválido. Gere outro nas Configurações do Radar.'});
     if(token.label!=='Compartilhamento Android')return res.status(403).json({ok:false,error:'Use o token específico de Compartilhamento Android, separado da extensão Chrome.'});
+    const limit=previewLimiter(token.id);
+    if(!limit.allowed){res.setHeader('Retry-After',String(limit.retryAfterSeconds));return res.status(429).json({ok:false,error:'Muitas leituras seguidas. Aguarde um minuto e tente de novo.'});}
     const raw=clean(req.body?.url,2000);
     let parsed;
     try{parsed=new URL(raw);}catch{return res.status(400).json({ok:false,error:'Link do produto inválido.'});}
@@ -68,7 +76,7 @@ export default async function handler(req,res){
       return {url:finalUrl,host:final.hostname,...meta};
     });
     if(data.error)return res.status(422).json({ok:false,error:'Não foi possível confirmar a página final da loja.'});
-    const imageUrl=(()=>{try{const u=new URL(data.image);return u.protocol==='https:'?u.toString():'';}catch{return '';}})();
+    const imageUrl=httpsUrl(data.image,2000);
     const price=String(data.price||'').replace(/[^0-9.,]/g,'');
     const originalPrice=String(data.originalPrice||'').replace(/[^0-9.,]/g,'');
     await db.query("UPDATE extension_api_tokens SET last_used_at=now() WHERE id=$1",[token.id]);

@@ -38,6 +38,8 @@ Continuidade Android de 26/11: limites HTTP e preservação de favoritos, 69 tes
 
 ## Documentos vigentes
 
+- [Segurança Fase 1 (Frente C): safeUrl, SSRF viável, headers/CSP report-only, rate limit e RLS deny-by-default preparado — 25/12/2026](./SEGURANCA-FASE1-2026-12-25.md)
+
 - [Preparação do cutover Supabase — 20/11/2026](./SUPABASE-CUTOVER-2026-11-20.md): roteamento preparado; dados e homologação de produção pendentes.
 
 - [Regra Master e fluxos ponta a ponta](./REGRA-MASTER-E-FLUXOS-PONTA-A-PONTA.md)

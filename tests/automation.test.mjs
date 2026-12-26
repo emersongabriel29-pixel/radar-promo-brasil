@@ -115,11 +115,13 @@ test('bloqueia link inseguro na mensagem',()=>{
 });
 
 
-test('AliExpress auto-approves only qualifying offers and leaves known low-quality offers for human review', async () => {
+test('AliExpress valida tecnicamente sem aprovar (Fase 1) e deixa baixa qualidade para revisão humana', async () => {
   const { readFile } = await import('node:fs/promises');
   const review = await readFile(new URL('../api/jobs/aliexpress-review.js', import.meta.url), 'utf8');
   const ingestion = await readFile(new URL('../api/jobs/aliexpress.js', import.meta.url), 'utf8');
-  assert.match(review, /status='APPROVED',validation_status='VALIDATED'/);
+  assert.doesNotMatch(review, /UPDATE offers SET status='APPROVED'/);
+  assert.match(review, /UPDATE offers SET validation_status='VALIDATED'/);
+  assert.match(review, /AUTO_VALIDATED_AWAITING_HUMAN_APPROVAL/);
   assert.match(review, /validation_status='NEEDS_REVIEW'/);
   assert.match(review, /discount < 10/);
   assert.match(review, /isMedicationProduct/);

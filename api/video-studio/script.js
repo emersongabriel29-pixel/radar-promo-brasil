@@ -2,6 +2,7 @@ import { db } from 'hatchable';
 import { generateGeminiText } from 'lib/gemini.js';
 import { isSetupRequired } from 'lib/media.js';
 import { checkGeminiCooldown, registerGeminiQuotaError } from 'lib/radar-ai-guard.js';
+import { isAiBudgetBlocked } from 'lib/ai-budget.js';
 
 export const access='member';
 export const methods=['POST'];
@@ -41,6 +42,7 @@ export default async function(req,res){
     if(!clean(result.text,12000)||result.finishReason==='length')return res.status(502).json({error:'A IA não concluiu o roteiro. Tente novamente.'});
     return res.json({ok:true,script:clean(result.text,12000),model:clean(result.model||model,100),facts,usage:result.usage,notice:'Revise o roteiro antes de publicar. O preço só foi incluído porque havia verificação oficial recente.'});
   }catch(error){
+    if(isAiBudgetBlocked(error))return res.status(429).json({error:error.message+' Você ainda pode usar o roteiro local.',code:error.code});
     if(/429|quota|rate.?limit|resource_exhausted/i.test(String(error?.message||'')))await registerGeminiQuotaError();
     console.error('video-studio/script',String(error?.code||error?.message||'AI_ERROR').slice(0,120));
     if(isSetupRequired(error))return res.status(412).json({error:'Configure um provedor de IA em Configurações do projeto → IA. Nenhum custo foi gerado por esta tentativa sem credencial.'});

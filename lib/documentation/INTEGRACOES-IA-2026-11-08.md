@@ -51,3 +51,18 @@ A auditoria de 08/11 não executou chamadas de homologação de cada provedor. P
 ## Adendo de remediação — 08/11/2026
 
 Correção preparada: envelope de negócio AliExpress é validado além do HTTP e erros não validam credencial. Telegram expõe retry_after nas recusas explícitas, diferenciando transporte incerto. Isso não resolve credenciais vencidas/ausentes nem configura infraestrutura. Ver REMEDIACAO-AUDITORIA-2026-11-08.md.
+
+
+## 25/12/2026 — teto de gasto/uso de IA paga (regra R$ 0)
+
+Motivo: auditoria 360 apontou IA sem teto de gasto (`cost_usd` nulo, nenhum cap diário), contra a regra R$ 0 do proprietário.
+
+Comportamento novo: toda chamada paga/externa de IA exige reserva prévia em `lib/ai-budget.js`/`lib/ai-budget-core.js`. Configuração existente (`config.get`, `hatchable.toml`, `.env.example`): `radar_ai_daily_paid_call_cap` com padrão `0` = nenhuma chamada paga; só libera com teto maior que zero definido explicitamente pelo proprietário. `radar_ai_daily_token_cap` (padrão `0` = sem teto de tokens) adiciona teto diário de tokens estimados de texto. O teto é em chamadas/tokens, não em R$, porque o ledger não registra custo monetário por chamada. Contador persistente diário (America/Sao_Paulo) na migration aditiva e idempotente `070_ai_budget_cap.sql` (`radar_ai_budget_usage`: calls, reserved_tokens, blocked_calls; sem prompt/segredo). Reserva atômica antes da chamada, contando a tentativa; contador indisponível falha fechado (`AI_BUDGET_UNAVAILABLE`). Bloqueio retorna erro claro `AI_BUDGET_BLOCKED` (HTTP 429) e é registrado em log sem prompt/segredo e, no Gemini, no ledger `radar_gemini_usage` com status `BUDGET_BLOCKED`.
+
+Caminhos cobertos: Gemini texto/visão/ferramentas (`lib/gemini.js`, por etapa), IA da plataforma texto/imagem (`api/ai/studio.js`, `api/ai/video-ia.js`, `api/ai/image.js`), Runway e Gemini vídeo em POST de geração (`lib/direct-connectors.js`; GET de status de job já criado não passa pelo teto), TTS OpenAI (`api/video-studio/voice.js`). Fora do teto: Ollama local (provedor `ollama`), testes de chave por listagem de modelos e leitura de uso. Fallbacks determinísticos preservados: classificação/copy/social usam texto local, imagem cai no cartão branded, roteiro de vídeo cai no template local, enriquecimento pausa o lote sem marcar a oferta como falha; rotas consultivas retornam o erro claro sem alterar ofertas.
+
+Arquivos: `lib/ai-budget-core.js`, `lib/ai-budget.js`, `lib/gemini.js`, `lib/direct-connectors.js`, `api/ai/{assistant,image,intelligence,media,studio,video-ia}.js`, `api/radar/curator-ai.js`, `api/video-studio/{script,voice}.js`, `api/jobs/ai-enrichment.js`, `hatchable.toml`, `.env.example`, `migrations/070_ai_budget_cap.sql`, `tests/ai-budget.test.mjs`.
+
+Testes: `tests/ai-budget.test.mjs` 9/9 (padrão bloqueia, teto permite até o limite e corta, teto de tokens, falha fechada, fallback, contratos de cobertura/config/migration). `node scripts/check-source.mjs` ok. Suíte completa local sem `node_modules`: 175 pass / 11 fail de arquivo por pacote `hatchable` ausente no ambiente (baseline conhecido 159/170 com dependências; nenhum fail novo atribuível a esta mudança). Nenhuma chamada paga real foi feita em teste.
+
+Riscos/pendências: aplicar a migration 070 no deploy (coordenador integra GitHub↔Hatchable; sem a tabela, teto maior que zero falha fechado e o padrão 0 continua bloqueando). Com o padrão 0, recursos de IA paga ficam indisponíveis até o proprietário liberar um teto — comportamento intencional da regra R$ 0. Rollback: reverter os arquivos acima; a tabela `radar_ai_budget_usage` pode permanecer (aditiva, só contadores).

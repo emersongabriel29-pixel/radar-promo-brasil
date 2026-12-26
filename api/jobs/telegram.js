@@ -52,6 +52,11 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
     catch (error) { if (error && typeof error === 'object') error.schedulerStage = stage; throw error; }
   };
   const config = settings.source_config && typeof settings.source_config === 'object' ? settings.source_config : {};
+  // Fase 1 segura (2026-12-25): promover legacy→master_v1 não pode furar
+  // aprovação humana nem preço oficial ≤24h (gates em lib/delivery.js, para
+  // todas as políticas). Só promove publicação cuja oferta já está
+  // APPROVED/PUBLISHED e nunca altera o status da oferta (antes marcava
+  // PENDING/NEEDS_REVIEW/APPROVED como READY, apagando a aprovação).
   const legacyPromotion = await runQuery('promoteLegacyReady', `
     WITH candidates AS (
       SELECT p.id,p.offer_id
@@ -62,7 +67,7 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
         AND COALESCE(p.eligibility_policy_version,'legacy')='legacy'
         AND p.content_type='PROMOTION'
         AND p.attempts<5
-        AND o.status IN ('PENDING','NEEDS_REVIEW','READY','APPROVED','PUBLISHED')
+        AND o.status IN ('APPROVED','PUBLISHED')
         AND COALESCE(o.validation_status,'')<>'REJECTED'
         AND NULLIF(trim(o.title),'') IS NOT NULL
         AND o.current_price>0
@@ -79,16 +84,8 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
       FROM candidates c
       WHERE p.id=c.id
       RETURNING p.offer_id
-    ), offers_ready AS (
-      UPDATE offers o
-      SET status='READY',updated_at=now()
-      FROM promoted p
-      WHERE o.id=p.offer_id AND o.account_id=$1
-        AND o.status IN ('PENDING','NEEDS_REVIEW','APPROVED')
-      RETURNING o.id
     )
-    SELECT (SELECT count(*)::int FROM promoted) AS promoted_publications,
-           (SELECT count(*)::int FROM offers_ready) AS offers_ready
+    SELECT (SELECT count(*)::int FROM promoted) AS promoted_publications
   `,[accountId,Math.max(1,Math.min(50,Number(settings.batch_size)||12))]);
   result.legacyPromoted = Number(legacyPromotion.rows[0]?.promoted_publications||0);
   const configuredOrder = asArray(settings.source_order).map(x=>clean(x,60).toUpperCase()).filter(Boolean);

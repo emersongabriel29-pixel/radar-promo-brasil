@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id),num=v=>new Intl.NumberFormat('pt-BR').format(Number(v)||0),money=c=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format((Number(c)||0)/100),date=v=>v?new Date(v).toLocaleString('pt-BR'):'—',esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const continuations={};
+const safeUrl=v=>{try{const u=new URL(String(v??''),location.origin);if(u.username||u.password)return '';if(u.protocol==='https:')return u.href;if(u.origin===location.origin&&(u.protocol==='http:'||u.protocol==='blob:'))return u.href;return '';}catch{return '';}};
 const competitionCategories={
  'bebe-maternidade':{label:'Bebês e maternidade',terms:['roupa de bebê','acessórios maternidade','alimentação bebê','brinquedos bebê']},
  'casa-decoracao':{label:'Casa e decoração',terms:['organizador doméstico','decoração casa','iluminação decorativa','utilidades para casa']},
@@ -210,7 +211,7 @@ async function loadCompetition(){
    const categoryLabel=competitionCategories[x.categorySlug]?.label||'Sem classificação';
    const growth=x.salesGrowthPercent==null?'—':(x.salesGrowthPercent>0?'+':'')+String(x.salesGrowthPercent).replace('.',',')+'%';
    const commission=x.commissionRate==null?'—':(x.commissionRate<=1?x.commissionRate*100:x.commissionRate).toFixed(1).replace('.',',')+'%';
-   const link=/^https:\/\//i.test(x.productUrl||'')?'<a href="'+esc(x.productUrl)+'" target="_blank" rel="noopener noreferrer">Abrir produto</a>':'';
+   const productHref=safeUrl(x.productUrl);const link=productHref?'<a href="'+esc(productHref)+'" target="_blank" rel="noopener noreferrer">Abrir produto</a>':'';
    return '<tr><td><b>'+esc(x.title)+'</b><div class="small">ID '+esc(x.productId)+' · '+link+'</div></td><td>'+esc(categoryLabel)+'<div class="small">'+esc(x.sourceKeyword||'')+'</div></td><td>'+money(x.priceCents)+'</td><td>'+num(x.sales)+'</td><td>'+commission+'</td><td>'+(x.creatorsPer50==null?'—':String(x.creatorsPer50).replace('.',','))+'</td><td>'+(x.videosPer50==null?'—':String(x.videosPer50).replace('.',','))+'</td><td>'+esc(statusLabel)+'</td><td><b>'+(x.opportunityScore==null?'Aguardando dados':num(x.opportunityScore)+'/100')+'</b></td><td>'+num(x.confidence)+'%</td><td>'+growth+'</td></tr>';
   }).join('')||'<tr><td colspan="11">Nenhum produto Shopee descoberto. Informe uma palavra-chave e use “Persistir produtos Shopee” na seção Explorador de recursos.</td></tr>';
  status.textContent=data.products.length+' produtos no radar. '+data.history.length+' observações registradas. '+data.limitations.join(' ');

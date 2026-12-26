@@ -61,9 +61,12 @@ test('restrição oficial de um provedor é isolada e não vira filtro global po
   assert.equal(canEnterOfferFlow({ ...base, status: 'PROVIDER_RESTRICTED' }).reason, 'EXTERNAL_PROVIDER_POLICY_RESTRICTION');
 });
 
-test('publicações novas usam política Master versionada sem gates de classificação ou histórico', () => {
+test('publicações novas usam política Master versionada, mas aprovação e preço oficial são gates (Fase 1)', () => {
   assert.match(eligiblePublication, /eligibility_policy_version='master_v1'/);
   assert.match(eligiblePublication, /verified_offer\.current_price>0/);
   assert.match(eligiblePublication, /verified_offer\.affiliate_url/);
-  assert.match(eligiblePublication, /eligibility_policy_version='master_v1' OR p\.offer_id IS NULL/);
+  // Sem isenção master_v1 do preço oficial ≤24h nem da aprovação humana.
+  assert.doesNotMatch(eligiblePublication, /eligibility_policy_version='master_v1' OR p\.offer_id IS NULL/);
+  assert.doesNotMatch(eligiblePublication, /'PENDING'|'NEEDS_REVIEW'/);
+  assert.match(eligiblePublication, /source_type='OFFICIAL_API'/);
 });

@@ -1,5 +1,6 @@
 import { db } from 'hatchable';
 import { generateGeminiText } from 'lib/gemini.js';
+import { isAiBudgetBlocked } from 'lib/ai-budget.js';
 import { formatPromo } from 'lib/promo-message.js';
 
 export const access = 'scheduler';
@@ -25,7 +26,7 @@ export default async function handler(req,res){
   }
 
   const rows=(await db.query("SELECT id,account_id,title,source,current_price,original_price,affiliate_url,image_url,product_url,coupon_code,coupon_url,source_category,fingerprint FROM offers WHERE status='PENDING' AND classification_status='REVIEW' AND created_at>now()-interval '48 hours' AND COALESCE(classification_reason,'') NOT LIKE 'gemini_enriched:%' AND COALESCE(classification_reason,'') NOT LIKE 'ai_failed:%' ORDER BY created_at DESC LIMIT 5")).rows;
-  let processed=0,cacheHits=0,aiCalls=0,failed=0,paused=false;
+  let processed=0,cacheHits=0,aiCalls=0,failed=0,paused=false,budgetBlocked=false;
 
   for(const offer of rows){
     processed++;
@@ -60,6 +61,9 @@ export default async function handler(req,res){
         result.subcategory||'A classificar',JSON.stringify(result.tags||[]),Number(result.confidence)||0,'gemini_enriched:'+clean(result.reason,150),message,offer.id,offer.account_id
       ]);
     }catch(error){
+      // Teto de IA paga (regra R$ 0): pausa o lote sem marcar a oferta como
+      // falha — ela continua elegível quando um teto for liberado.
+      if(isAiBudgetBlocked(error)){paused=true;budgetBlocked=true;break;}
       failed++;
       if(isQuotaError(error)){
         paused=true;
@@ -73,5 +77,5 @@ export default async function handler(req,res){
       console.error('ai-enrichment item failed',clean(error?.name||'ERROR',60));
     }
   }
-  return res.json({ok:failed===0,paused,processed,cacheHits,aiCalls,failed,batchLimit:5,notice:'No máximo uma chamada Gemini por oferta, com cache por fingerprint. A captura não chama IA; ofertas seguem pendentes e os dados comerciais não são alterados.'});
+  return res.json({ok:failed===0,paused,reason:budgetBlocked?'ai_budget_blocked':undefined,processed,cacheHits,aiCalls,failed,batchLimit:5,notice:budgetBlocked?'Teto diário de IA paga não liberado ou já atingido (regra R$ 0). Nenhuma oferta foi marcada como falha; o lote retoma quando um teto maior que zero for liberado.':'No máximo uma chamada Gemini por oferta, com cache por fingerprint. A captura não chama IA; ofertas seguem pendentes e os dados comerciais não são alterados.'});
 }

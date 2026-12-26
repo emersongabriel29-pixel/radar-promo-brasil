@@ -1,6 +1,7 @@
 import { ai,browser,config,db,scheduler,storage } from 'hatchable';
 import { runwayCall } from 'lib/direct-connectors.js';
 import { clean,isRateLimit,isSetupRequired,mediaRatio } from 'lib/media.js';
+import { isAiBudgetBlocked,reservePaidAiCall } from 'lib/ai-budget.js';
 
 export const access='member';
 export const methods=['POST'];
@@ -47,6 +48,7 @@ export default async function(req,res){
   const purposeBrief=purpose==='COUPON_GROUP'?'Arte de divulgação de cupom e convite para entrar em grupo de ofertas; não representar um produto específico.':'Arte temática de campanha sazonal/data especial para divulgação de ofertas; não representar um produto específico.';
   const prompt='Crie uma arte gráfica original para redes sociais. Finalidade: '+purposeBrief+' Tema informado: '+title+'. Estilo: '+style+'. Fundo limpo, composição profissional, alto contraste, espaço seguro para texto. Não imite marcas, não invente preços, percentuais, cupons ou condições. Não use fotos de produtos nem simule a foto de um produto à venda.';
   try{
+    await reservePaidAiCall({provider:'hatchable-ai',purpose:'image-generation'});
     const result=await ai.generateImage({prompt,aspect:ratio,signal:AbortSignal.timeout(60000)}),image=result.images?.[0];
     if(!image?.data)throw new Error('A IA não retornou a imagem.');
     const mime=image.mimeType||'image/png',ext=mime.includes('jpeg')?'jpg':mime.includes('webp')?'webp':'png',jobId=uid(),key='media/'+account.id+'/'+jobId+'.'+ext;
@@ -56,6 +58,12 @@ export default async function(req,res){
     return res.json({ok:true,id:assetId,jobId,url,mimeType:mime,aspect:ratio,requestedAspect,model});
   }catch(primaryError){
     console.error('ai/image primary',primaryError);
+    // Teto de IA paga: não tenta outro provedor pago; cai no cartão local.
+    if(isAiBudgetBlocked(primaryError)){
+      try{return res.json(await brandedFallback({accountId:account.id,title,prompt,style,ratio,channel,error:primaryError?.message}))}
+      catch(fallbackError){console.error('ai/image fallback',fallbackError)}
+      return res.status(429).json({error:primaryError.message,code:primaryError.code});
+    }
     if(isRateLimit(primaryError)||isSetupRequired(primaryError)){
       try{return res.status(202).json(await startRunway({accountId:account.id,title,prompt,style,ratio,reason:primaryError?.message}))}
       catch(runwayError){

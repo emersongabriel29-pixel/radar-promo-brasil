@@ -1,12 +1,15 @@
 import { db } from 'hatchable';
 import { formatPromo } from 'lib/promo-message.js';
+import { httpsUrl } from 'lib/validation.js';
 // Gemini is intentionally deferred to the controlled enrichment queue.
 
 export const access = 'public';
 export const methods = ['POST'];
 
 const clean=(v,n=1200)=>String(v??'').trim().slice(0,n);
-const https=value=>{try{const u=new URL(String(value));return u.protocol==='https:'&&!u.username&&!u.password?u.toString():''}catch{return ''}};
+// httpsUrl central: além de HTTPS sem credenciais, bloqueia IP literal,
+// localhost e sufixos internos que depois seriam buscados server-side.
+const https=value=>httpsUrl(String(value??''),2000);
 const money=value=>{
   if(typeof value==='number')return Number.isFinite(value)?Math.round(value*100):0;
   let s=String(value??'').trim().replace(/[^\d,.-]/g,'');

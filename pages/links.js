@@ -1,8 +1,9 @@
+import { applyPageSecurityHeaders } from 'lib/security.js';
 export const access = 'public';
 export const methods = ['GET'];
 
 export default function (req, res) {
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  applyPageSecurityHeaders(res);res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
   res.send(String.raw`<!doctype html>
 <html lang="pt-BR">

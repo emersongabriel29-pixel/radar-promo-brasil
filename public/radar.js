@@ -133,6 +133,18 @@ function esc(s) {
     }[c];
   });
 }
+// Defesa em profundidade: esc() não valida esquema. Só HTTPS externo sem
+// credenciais, caminho da própria origem e blob: da própria origem podem
+// virar href/src; javascript:/data:/http externo viram "" (href usa "#").
+function safeUrl(v) {
+  try {
+    var u = new URL(String(v == null ? "" : v), location.origin);
+    if (u.username || u.password) return "";
+    if (u.protocol === "https:") return u.href;
+    if (u.origin === location.origin && (u.protocol === "http:" || u.protocol === "blob:")) return u.href;
+    return "";
+  } catch (e) { return ""; }
+}
 function brl(v) {
   return v == null
     ? "—"
@@ -297,7 +309,7 @@ function empty(t) {
 function thumb(o) {
   return o.imageUrl
     ? '<img class="thumb" src="' +
-        esc(o.imageUrl) +
+        esc(safeUrl(o.imageUrl)) +
         '" alt="Imagem do produto">'
     : '<div class="thumb"></div>';
 }
@@ -892,9 +904,9 @@ async function inspectCollshpClone(button) {
       '<div class="callout">Somente leitura: nenhum rascunho foi criado. Os links são candidatos e o rastreamento de comissão não foi verificado. Revise cada item antes de usar.</div>' +
       (products.length ? '<div class="list csp-margin-top-12px">' + products.map(function(p) {
         return '<div class="listrow">' +
-          (p.imageUrl ? '<img src="' + esc(p.imageUrl) + '" alt="" loading="lazy" width="64" height="64" style="object-fit:contain;border-radius:8px">' : '') +
+          (p.imageUrl ? '<img src="' + esc(safeUrl(p.imageUrl)) + '" alt="" loading="lazy" width="64" height="64" style="object-fit:contain;border-radius:8px">' : '') +
           '<div><b>' + esc(p.title || "Produto sem título") + '</b><p class="muted">' +
-          '<a href="' + esc(p.productUrl || "#") + '" target="_blank" rel="noopener noreferrer">Abrir link de origem ↗</a></p></div></div>';
+          '<a href="' + esc(safeUrl(p.productUrl)||"#") + '" target="_blank" rel="noopener noreferrer">Abrir link de origem ↗</a></p></div></div>';
       }).join("") + '</div>' : '<p>Nenhum produto retornado pela fonte.</p>');
     labelFields(box);
   } catch (error) {
@@ -935,7 +947,7 @@ async function inspectMagaluClone(button) {
           '<div class="field"><label for="magaluCloneImage' + i + '">URL HTTPS da imagem</label><input class="input" id="magaluCloneImage' + i + '" type="url" value="' + esc(p.imageUrl || "") + '" placeholder="URL pública da imagem"></div>' +
           '<div class="field"><label for="magaluCloneAffiliate' + i + '">Link da sua vitrine/afiliado</label><input class="input" id="magaluCloneAffiliate' + i + '" type="url" maxlength="2000" value="' + esc(p.affiliateLinkCandidate || "") + '" placeholder="Confirme o link da sua vitrine ou cole o link oficial gerado"></div>' +
           '<div class="field"><label><input id="magaluCloneConfirmed' + i + '" type="checkbox"> Confirmo que esta é minha vitrine oficial e revisei preço, imagem e link. Comissão não verificada.</label></div>' +
-          '<p class="muted"><a target="_blank" rel="noopener noreferrer" href="' + esc(p.productUrl || data.productUrl || url) + '">Abrir produto de origem ↗</a></p>' +
+          '<p class="muted"><a target="_blank" rel="noopener noreferrer" href="' + esc(safeUrl(p.productUrl || data.productUrl || url)||"#") + '">Abrir produto de origem ↗</a></p>' +
           '<button class="btn csp-margin-top-12px" type="button" data-action="createMagaluCloneProductDraft(' + i + ', this)">Criar rascunho deste produto</button></div>';
       }).join("") +
       '<p class="muted">Os rascunhos são criados individualmente e ficam pendentes de revisão. A extração pode deixar de fora produtos carregados por JavaScript e não confirma comissão.</p>';
@@ -1112,7 +1124,7 @@ async function generateSelectedShopeeLinks() {
     var data = await response.json();
     if (!response.ok) throw Error(data.error || 'Falha ao gerar os links.');
     var byUrl = new Map(selectedOffers.map(function (o) { return [String(o.productUrl), o.title]; }));
-    if (box) box.innerHTML = '<b>Resultado: ' + Number(data.created || 0) + ' gerados · ' + Number(data.failed || 0) + ' falharam</b>' + (data.items || []).map(function (item) { return '<div class="row"><div class="grow"><b>' + esc(byUrl.get(item.originUrl) || 'Oferta') + '</b><div class="muted">' + (item.shortLink ? '<a href="' + esc(item.shortLink) + '" target="_blank" rel="noopener noreferrer">' + esc(item.shortLink) + '</a>' : esc(item.error || 'Sem retorno')) + '</div></div>' + (item.shortLink ? '<button class="btn secondary" type="button" data-action="copyText(\'' + esc(item.shortLink).replace(/'/g, '&#39;') + '\')">Copiar</button>' : '') + '</div>'; }).join('') + '<p class="muted">Os links foram gerados, mas não foram gravados automaticamente nas ofertas nem publicados. Copie e atualize cada oferta após conferir o rastreamento.</p>';
+    if (box) box.innerHTML = '<b>Resultado: ' + Number(data.created || 0) + ' gerados · ' + Number(data.failed || 0) + ' falharam</b>' + (data.items || []).map(function (item) { return '<div class="row"><div class="grow"><b>' + esc(byUrl.get(item.originUrl) || 'Oferta') + '</b><div class="muted">' + (item.shortLink ? '<a href="' + esc(safeUrl(item.shortLink)||"#") + '" target="_blank" rel="noopener noreferrer">' + esc(safeUrl(item.shortLink)||"#") + '</a>' : esc(item.error || 'Sem retorno')) + '</div></div>' + (item.shortLink ? '<button class="btn secondary" type="button" data-action="copyText(\'' + esc(safeUrl(item.shortLink)||"#").replace(/'/g, '&#39;') + '\')">Copiar</button>' : '') + '</div>'; }).join('') + '<p class="muted">Os links foram gerados, mas não foram gravados automaticamente nas ofertas nem publicados. Copie e atualize cada oferta após conferir o rastreamento.</p>';
     toast('Lote concluído: ' + data.created + ' links gerados.');
   } catch (error) {
     if (box) box.textContent = error.message || 'Falha no lote.';
@@ -1712,7 +1724,7 @@ function studio() {
               "</div>" +
               (x.outputUrl
                 ? '<a class="btn secondary csp-margin-top-12px" target="_blank" href="' +
-                  esc(x.outputUrl) +
+                  esc(safeUrl(x.outputUrl)||"#") +
                   '" >Abrir arquivo</a>'
                 : "") +
               (x.lastError
@@ -1733,10 +1745,10 @@ function studio() {
             var media = x.assetUrl
               ? x.kind === "VIDEO"
                 ? '<video controls src="' +
-                  esc(x.assetUrl) +
+                  esc(safeUrl(x.assetUrl)) +
                   '" class="csp-media-video"></video>'
                 : '<img src="' +
-                  esc(x.assetUrl) +
+                  esc(safeUrl(x.assetUrl)) +
                   '" alt="Arte gerada" class="csp-media-image">'
               : "";
             return (
@@ -1990,7 +2002,7 @@ function socialAgent() {
   function postRow(x) {
     return (
       '<div class="row"><img class="thumb" src="' +
-      esc(x.imageUrl) +
+      esc(safeUrl(x.imageUrl)) +
       '" alt="Imagem da oferta"><div class="grow"><b>' +
       esc(x.title) +
       '</b><div class="muted">' +
@@ -2387,7 +2399,7 @@ function accountView() {
       .join("") +
     '<h3 class="csp-margin-top-22px" >Vitrine pública</h3><div class="callout">/vitrine?loja=' +
     esc(a.slug || "") +
-    '</div><div class="callout csp-margin-top-8px">Collshp: ' + (sf.collshp_url ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(sf.collshp_url) + '">Abrir vitrine externa</a>' : 'Salve o link da Collshp em Editar vitrine') + '</div><button class="btn csp-margin-top-12px"  data-action="openStorefront()">Editar vitrine</button> <a class="btn secondary" target="_blank" href="/vitrine?loja=' +
+    '</div><div class="callout csp-margin-top-8px">Collshp: ' + (sf.collshp_url ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeUrl(sf.collshp_url)||"#") + '">Abrir vitrine externa</a>' : 'Salve o link da Collshp em Editar vitrine') + '</div><button class="btn csp-margin-top-12px"  data-action="openStorefront()">Editar vitrine</button> <a class="btn secondary" target="_blank" href="/vitrine?loja=' +
     encodeURIComponent(a.slug || "") +
     '">Visualizar</a></div><div class="card"><h3>Conexões WhatsApp</h3>' +
     whatsappConnectionsMarkup() +
@@ -2813,7 +2825,7 @@ async function generateStudioImage() {
       "<b>Arte criada e salva</b>" +
       (b.notice ? "<br>" + esc(b.notice) : "") +
       '<br><img src="' +
-      esc(b.url) +
+      esc(safeUrl(b.url)||"#") +
       '" alt="Arte gerada" class="csp-generated-image">';
     await load();
     show("studio");
@@ -2867,7 +2879,7 @@ async function pollMedia(id, box) {
       if (b.status === "COMPLETED" || b.status === "FALLBACK_COMPLETED") {
         box.innerHTML =
           '<b>Mídia concluída e armazenada</b><br><a class="btn secondary csp-margin-top-10px" target="_blank" href="' +
-          esc(b.url) +
+          esc(safeUrl(b.url)||"#") +
           '" >Abrir arquivo</a>';
         await load();
         show("studio");
@@ -3509,10 +3521,10 @@ async function convertLink() {
         : "Preço não confirmado pela API";
       var stockText = product.availableQuantity == null ? "Estoque não confirmado" : (product.availableQuantity > 0 ? product.availableQuantity + " em estoque informado pela API" : "Sem estoque informado");
       var productAnchor = product.productUrl
-        ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(product.productUrl) + '">Abrir página do produto ↗</a>'
+        ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeUrl(product.productUrl)||"#") + '">Abrir página do produto ↗</a>'
         : "";
       var affiliate = product.affiliateLinkCandidate
-        ? '<p><b>Link recebido:</b> <a target="_blank" rel="noopener noreferrer" href="' + esc(product.affiliateLinkCandidate) + '">' + esc(product.affiliateLinkCandidate) + '</a><br><small>Preservado como recebido; comissão ainda não verificada.</small></p>'
+        ? '<p><b>Link recebido:</b> <a target="_blank" rel="noopener noreferrer" href="' + esc(safeUrl(product.affiliateLinkCandidate)||"#") + '">' + esc(safeUrl(product.affiliateLinkCandidate)||"#") + '</a><br><small>Preservado como recebido; comissão ainda não verificada.</small></p>'
         : "";
       var checks = '<ul><li>' + (product.dataChecks?.realPriceConfirmed ? 'Preço real confirmado' : 'Preço pendente de confirmação') + '</li><li>' + (product.dataChecks?.imageAvailable ? 'Imagem disponível' : 'Imagem não confirmada') + '</li><li>' + (product.dataChecks?.itemIdConfirmed ? 'Anúncio identificado' : 'Anúncio individual não identificado') + '</li></ul>';
       box.innerHTML = '<b>Análise do Mercado Livre · ' + esc(product.kind) + '</b>' +
@@ -3532,7 +3544,7 @@ async function convertLink() {
     });
     var b = await r.json();
     if (!r.ok) throw Error(b.error);
-    box.innerHTML = "<b>" + esc(b.marketplace) + '</b><br><a target="_blank" rel="noopener noreferrer" href="' + esc(b.affiliateUrl) + '">' + esc(b.affiliateUrl) + "</a><br><small>" + esc(b.warning) + "</small>";
+    box.innerHTML = "<b>" + esc(b.marketplace) + '</b><br><a target="_blank" rel="noopener noreferrer" href="' + esc(safeUrl(b.affiliateUrl)||"#") + '">' + esc(safeUrl(b.affiliateUrl)||"#") + "</a><br><small>" + esc(b.warning) + "</small>";
   } catch (e) {
     box.textContent = e.message;
   }
@@ -3562,8 +3574,8 @@ async function searchMercadoLivreProducts(button) {
     target.innerHTML = lastMeliSearchResults.length ? '<div class="row csp-margin-bottom-12px"><button class="btn secondary" type="button" data-action="copyMeliSearchUrls()">Copiar URLs para gerar em lote</button> <button class="btn secondary" type="button" data-action="openMeliAffiliateGenerator()">Abrir gerador oficial</button></div>' + lastMeliSearchResults.map(function(item) {
       var price = item.price != null ? Number(item.price).toLocaleString("pt-BR", {style:"currency",currency:"BRL"}) : "Preço não confirmado";
       var stock = item.availableQuantity == null ? "Estoque não confirmado" : (item.availableQuantity > 0 ? "Estoque informado: " + item.availableQuantity : "Sem estoque");
-      var image = item.imageUrl ? '<img class="thumb" src="' + esc(item.imageUrl) + '" alt="Imagem do produto">' : '<div class="thumb"></div>';
-      var link = item.productUrl ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(item.productUrl) + '">' + (data.source === "catalog" ? "Abrir catálogo e escolher anúncio ↗" : "Abrir anúncio ↗") + '</a>' : "";
+      var image = item.imageUrl ? '<img class="thumb" src="' + esc(safeUrl(item.imageUrl)) + '" alt="Imagem do produto">' : '<div class="thumb"></div>';
+      var link = item.productUrl ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeUrl(item.productUrl)||"#") + '">' + (data.source === "catalog" ? "Abrir catálogo e escolher anúncio ↗" : "Abrir anúncio ↗") + '</a>' : "";
       var state = item.canPrepareDraft ? "Anúncio identificado; confira preço e estoque e gere o link oficial de afiliado antes de cadastrar." : (data.source === "catalog" ? "Resultado de catálogo, não um anúncio confirmado. Escolha um anúncio individual com preço e disponibilidade e gere o link oficial de afiliado." : "Não publicável automaticamente: faltam dados reais do anúncio ou do preço.");
       return '<div class="row">' + image + '<div class="grow"><b>' + esc(item.title || "Produto sem título") + '</b><div class="price">' + esc(price) + '</div><div class="muted">' + esc(stock) + '</div><div class="muted">' + esc(state) + '</div>' + link + '</div></div>';
     }).join("") : '<div class="empty">Nenhum resultado encontrado para essa busca.</div>';
@@ -3592,7 +3604,7 @@ function openMeliOfferForm() {
     '</div>' +
     field("Página do produto", "productUrl", "url", 'required value="' + esc(p.productUrl) + '"') +
     field("Link oficial de afiliado", "affiliateUrl", "url", 'required value="' + esc(p.affiliateLinkCandidate || "") + '" placeholder="Cole aqui o link gerado no portal oficial"') +
-    field("Imagem do produto (URL)", "imageUrl", "url", 'required value="' + esc(p.imageUrl) + '"') +
+    field("Imagem do produto (URL)", "imageUrl", "url", 'required value="' + esc(safeUrl(p.imageUrl)) + '"') +
     '<div class="field"><label><input type="checkbox" name="affiliateConfirmed" required> Confirmo que conferi o link de afiliado no portal oficial. A oferta ficará pendente de revisão.</label></div>' +
     select("Modelo da mensagem", "messageTemplate", '<option value="AUTO" selected>Automático pela categoria</option><option value="IMPACT">Impactante</option><option value="COMPLETE">Oferta completa</option><option value="CLEAN">Direto e limpo</option>');
   openModal("Preparar oferta do Mercado Livre", "Os dados vêm da API quando disponíveis. A oferta será salva como pendente e não será publicada automaticamente.", content, async function(e) {
@@ -3644,7 +3656,7 @@ function openStorefront() {
     "Vitrine pública",
     "Edite sua página pública do Radar e escolha quais ofertas aprovadas aparecem para visitantes.",
     '<div class="callout">Esta é a vitrine própria do Radar Promo. Marque ofertas aprovadas como visíveis para incluí-las.' +
-      (publicUrl ? '<p><a href="' + esc(publicUrl) + '" target="_blank" rel="noopener noreferrer">Abrir vitrine pública ↗</a></p>' : '') +
+      (publicUrl ? '<p><a href="' + esc(safeUrl(publicUrl)||"#") + '" target="_blank" rel="noopener noreferrer">Abrir vitrine pública ↗</a></p>' : '') +
       '</div>' +
       field(
       "Título",
@@ -4147,7 +4159,7 @@ async function share(id) {
       toast("Compartilhamento aberto. A entrega será confirmada pelo conector.");
     } else {
       await navigator.clipboard.writeText(text);
-      window.open(o.affiliateUrl, "_blank", "noopener");
+      var affiliateTarget = safeUrl(o.affiliateUrl); if (affiliateTarget) window.open(affiliateTarget, "_blank", "noopener");
       toast("Texto copiado. Anexe a imagem ao WhatsApp.");
     }
   } catch (e) {
@@ -4306,7 +4318,7 @@ function apiCredentialsPanel(){
  ["Google Gemini","https://aistudio.google.com/app/apikey","Criar chave Gemini"],
  ["Anthropic Claude","https://console.anthropic.com/settings/keys","Criar chave Claude"],
  ["Runway","https://dev.runwayml.com/","Criar acesso Runway"]
- ].map(function(x){return '<div class="integration"><div class="grow"><b>'+esc(x[0])+'</b><p class="muted">Abra a plataforma oficial para criar ou consultar suas credenciais.</p><a class="btn secondary" href="'+x[1]+'" target="_blank" rel="noopener noreferrer">'+esc(x[2])+' ↗</a></div></div>';}).join("")+
+ ].map(function(x){return '<div class="integration"><div class="grow"><b>'+esc(x[0])+'</b><p class="muted">Abra a plataforma oficial para criar ou consultar suas credenciais.</p><a class="btn secondary" href="'+esc(safeUrl(x[1])||"#")+'" target="_blank" rel="noopener noreferrer">'+esc(x[2])+' ↗</a></div></div>';}).join("")+
  '</div><div class="formgrid"><div class="field"><label for="apiProvider">Plataforma da API</label><select class="input" id="apiProvider" name="apiProvider"><option value="OPENAI">OpenAI</option><option value="GEMINI">Google Gemini</option><option value="ANTHROPIC">Anthropic Claude</option><option value="RUNWAY">Runway</option><option value="CUSTOM">Outra API</option></select></div><div class="field"><label for="apiLabel">Nome da API (obrigatório para Outra API)</label><input class="input" id="apiLabel" name="apiLabel" placeholder="Ex.: API de análise de links"></div></div><div class="field"><label for="apiKeyInput">Chave da API</label><input class="input" id="apiKeyInput" name="apiKeyInput" type="password" autocomplete="new-password" placeholder="Cole sua chave secreta aqui" maxlength="4096" required><p class="muted">Nunca compartilhe sua chave. Ela será criptografada e não poderá ser visualizada novamente.</p></div><div class="actions"><button class="btn" type="button" data-action="saveApiCredential()">Cadastrar / atualizar API</button><button class="btn secondary" type="button" data-action="loadApiCredentials()">Atualizar lista</button></div><div id="apiCredentialNotice" class="callout" role="status" hidden></div><h3>APIs cadastradas</h3><div id="apiCredentialsList" class="grid two"><div class="empty">Carregando APIs cadastradas...</div></div></div>';
 }
 async function loadApiCredentials(){
@@ -4387,7 +4399,7 @@ async function loadMarketplaceStatus(){
    var awinActions=item.id==='AWIN'&&(item.credentialFields||[]).indexOf('accessToken')!==-1&&(item.credentialFields||[]).indexOf('affiliateId')!==-1?'<button class="btn secondary" type="button" data-action="openAwinTools()">Ferramentas Awin</button>':'';
    var rakutenActions=item.id==='RAKUTEN'&&(item.credentialFields||[]).indexOf('accessToken')!==-1?'<button class="btn secondary" type="button" data-action="openRakutenTools()">Ferramentas Rakuten</button>':'';
    var admitadActions=item.id==='ADMITAD'&&(item.credentialFields||[]).indexOf('clientId')!==-1&&(item.credentialFields||[]).indexOf('clientSecret')!==-1?'<button class="btn secondary" type="button" data-action="openAdmitadTools()">Ferramentas Admitad</button>':'';
-   return '<div class="integration"><div class="grow"><b>'+esc(item.name)+'</b><div class="muted">'+(item.id==='SHEIN'?'Importe links gerados no Centro de Afiliados.':item.id==='MAGALU'?(fields.indexOf('apiKey')!==-1&&fields.indexOf('apiKeyId')!==-1&&fields.indexOf('apiKeySecret')!==-1?'API Magalu: três chaves salvas; autenticação e teste oficial ainda pendentes.':'API Key, API Key ID e API Key Secret ainda não cadastradas. Links de afiliado são um fluxo separado.'):(fields?'Campos cadastrados: '+fields:'Nenhuma credencial cadastrada.'))+'</div>'+ '<div class="muted csp-margin-top-10px"><b>Próxima etapa:</b> '+esc(nextStep)+'</div>'+(item.lastError?'<div class="muted" role="status"><b>Último erro:</b> '+esc(item.lastError)+'</div>':'')+(item.updatedAt?'<small class="muted">Atualizado em '+esc(new Date(item.updatedAt).toLocaleDateString('pt-BR'))+'</small>':'')+'<div class="csp-margin-top-10px"><a class="btn secondary" href="'+esc(item.portalUrl)+'" target="_blank" rel="noopener noreferrer">'+(item.id==='SHEIN'?'Acessar conta de afiliados ↗':'Abrir portal ↗')+'</a> <button class="btn secondary" type="button" data-action="'+(item.id==='MAGALU'?'connectMagaluAccount()':item.id==='MERCADOLIVRE'?'connectMercadoLivre()':'openMarketplaceSetup(\''+esc(item.id)+'\')')+'">'+(item.id==='MERCADOLIVRE'?'Conectar API do Radar':item.id==='MAGALU'?'Conectar conta':['CASAS_BAHIA','HOTMART','KABUM','AMERICANAS'].indexOf(item.id)!==-1?'Ver situação':item.id==='SHEIN'?'Preparar oferta':(fields?'Atualizar chaves':'Conectar conta'))+'</button> '+(item.id==='MAGALU'?'<button class="btn secondary" type="button" data-action="openMagaluApiCredentials()">Atualizar chaves API</button> <button class="btn secondary" type="button" data-action="testMagaluApi()">Testar OAuth + API seller</button> <button class="btn secondary" type="button" data-action="openMagaluTools()">Importar link de afiliado</button>':'')+' '+lomadeeActions+' '+shopeeActions+' '+amazonActions+' '+sheinActions+' '+temuActions+' '+aliexpressActions+' '+awinActions+' '+rakutenActions+' '+admitadActions+'</div></div><span class="pill '+cls+'">'+status+'</span></div>';
+   return '<div class="integration"><div class="grow"><b>'+esc(item.name)+'</b><div class="muted">'+(item.id==='SHEIN'?'Importe links gerados no Centro de Afiliados.':item.id==='MAGALU'?(fields.indexOf('apiKey')!==-1&&fields.indexOf('apiKeyId')!==-1&&fields.indexOf('apiKeySecret')!==-1?'API Magalu: três chaves salvas; autenticação e teste oficial ainda pendentes.':'API Key, API Key ID e API Key Secret ainda não cadastradas. Links de afiliado são um fluxo separado.'):(fields?'Campos cadastrados: '+fields:'Nenhuma credencial cadastrada.'))+'</div>'+ '<div class="muted csp-margin-top-10px"><b>Próxima etapa:</b> '+esc(nextStep)+'</div>'+(item.lastError?'<div class="muted" role="status"><b>Último erro:</b> '+esc(item.lastError)+'</div>':'')+(item.updatedAt?'<small class="muted">Atualizado em '+esc(new Date(item.updatedAt).toLocaleDateString('pt-BR'))+'</small>':'')+'<div class="csp-margin-top-10px"><a class="btn secondary" href="'+esc(safeUrl(item.portalUrl)||"#")+'" target="_blank" rel="noopener noreferrer">'+(item.id==='SHEIN'?'Acessar conta de afiliados ↗':'Abrir portal ↗')+'</a> <button class="btn secondary" type="button" data-action="'+(item.id==='MAGALU'?'connectMagaluAccount()':item.id==='MERCADOLIVRE'?'connectMercadoLivre()':'openMarketplaceSetup(\''+esc(item.id)+'\')')+'">'+(item.id==='MERCADOLIVRE'?'Conectar API do Radar':item.id==='MAGALU'?'Conectar conta':['CASAS_BAHIA','HOTMART','KABUM','AMERICANAS'].indexOf(item.id)!==-1?'Ver situação':item.id==='SHEIN'?'Preparar oferta':(fields?'Atualizar chaves':'Conectar conta'))+'</button> '+(item.id==='MAGALU'?'<button class="btn secondary" type="button" data-action="openMagaluApiCredentials()">Atualizar chaves API</button> <button class="btn secondary" type="button" data-action="testMagaluApi()">Testar OAuth + API seller</button> <button class="btn secondary" type="button" data-action="openMagaluTools()">Importar link de afiliado</button>':'')+' '+lomadeeActions+' '+shopeeActions+' '+amazonActions+' '+sheinActions+' '+temuActions+' '+aliexpressActions+' '+awinActions+' '+rakutenActions+' '+admitadActions+'</div></div><span class="pill '+cls+'">'+status+'</span></div>';
   }).join('')||'<div class="empty">Nenhuma loja disponível.</div>';
   var overviewCode={MERCADOLIVRE:'ML',SHOPEE:'SH',AMAZON:'AMZ',ALIEXPRESS:'ALI',SHEIN:'SHN',TEMU:'TMU',MAGALU:'MAG',CASAS_BAHIA:'CB',HOTMART:'HOT',KABUM:'KB',AMERICANAS:'AME',LOMADEE:'LOM',AWIN:'AWIN',RAKUTEN:'RAK',ADMITAD:'ADM'};
   (data.items||[]).forEach(function(item){
@@ -4706,7 +4718,7 @@ async function shortenLomadeeUrl(){
     var result=await operationRequest('/api/integrations/lomadee',payload);
     var rows=result.channels||[];
     panel.innerHTML='<h3>Resultado da geração de link</h3><p class="muted">Links gerados: '+Number(result.generatedCount||0)+' · Nenhuma oferta publicada.</p>'+
-      (rows.length?rows.map(function(row){return '<div class="integration"><div class="grow"><b>'+esc(row.name||row.availableChannel&&row.availableChannel.name||row.id||'Canal')+'</b>'+(row.message?'<p>'+esc(row.message)+'</p>':'')+(row.shortUrls||[]).map(function(link){return '<p><a href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">'+esc(link)+'</a></p>';}).join('')+'</div></div>';}).join(''):'<div class="empty">A Lomadee não retornou canais ou links para esta solicitação.</div>')+
+      (rows.length?rows.map(function(row){return '<div class="integration"><div class="grow"><b>'+esc(row.name||row.availableChannel&&row.availableChannel.name||row.id||'Canal')+'</b>'+(row.message?'<p>'+esc(row.message)+'</p>':'')+(row.shortUrls||[]).map(function(link){return '<p><a href="'+esc(safeUrl(link)||"#")+'" target="_blank" rel="noopener noreferrer">'+esc(safeUrl(link)||"#")+'</a></p>';}).join('')+'</div></div>';}).join(''):'<div class="empty">A Lomadee não retornou canais ou links para esta solicitação.</div>')+
       '<button class="btn secondary" type="button" data-action="loadLomadeeShortUrls(1)">Ver links encurtados</button>';
   }catch(error){panel.innerHTML='<div class="empty" role="alert">'+esc(error.message||'Não foi possível gerar o link.')+'</div>';}
 }
@@ -4724,7 +4736,7 @@ async function loadLomadeeCampaign(campaignId){
     var result=await operationRequest('/api/integrations/lomadee?resource=campaigns&campaignId='+encodeURIComponent(campaignId));
     var item=(result.items||[])[0];if(!item)throw Error('A API não retornou essa campanha.');
     var details=[item.type,item.offerType,item.status,item.startAt?'Início: '+item.startAt:'',item.endAt?'Fim: '+item.endAt:'',item.organizationId?'Marca: '+item.organizationId:'',item.categories&&item.categories.length?'Categorias: '+item.categories.join(', '):'',item.code?'Cupom: '+item.code:''].filter(Boolean).join(' · ');
-    panel.innerHTML='<h3>Detalhes da campanha</h3><div class="integration"><div class="grow"><b>'+esc(item.title||item.id)+'</b><div class="muted">'+esc(details)+'</div><p>'+esc(item.description||'Sem descrição fornecida pela API.')+'</p>'+(item.url?'<a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Abrir oferta oficial ↗</a>':'')+'</div></div>';
+    panel.innerHTML='<h3>Detalhes da campanha</h3><div class="integration"><div class="grow"><b>'+esc(item.title||item.id)+'</b><div class="muted">'+esc(details)+'</div><p>'+esc(item.description||'Sem descrição fornecida pela API.')+'</p>'+(item.url?'<a href="'+esc(safeUrl(item.url)||"#")+'" target="_blank" rel="noopener noreferrer">Abrir oferta oficial ↗</a>':'')+'</div></div>';
   }catch(error){panel.innerHTML='<div class="empty" role="alert">'+esc(error.message||'Consulta indisponível.')+'</div>';}
 }
 var lomadeeShortUrlSearch='';
@@ -4746,7 +4758,7 @@ async function loadLomadeeShortUrls(page){
     panel.innerHTML='<h3>Links encurtados</h3><p class="muted">Consulta somente leitura · '+Number(result.total||rows.length)+' link(s) no total · página '+Number(result.page||page)+' de '+Number(result.totalPages||1)+'.</p><div class="actions"><button class="btn secondary" type="button" data-action="searchLomadeeShortUrls()">Pesquisar links</button><button class="btn secondary" type="button" data-action="loadLomadeeShortUrls(1)">Voltar ao início</button></div>'+
       (rows.length?rows.map(function(item){
         var details=[item.linkType||'Tipo não informado',item.active===true?'Ativo':item.active===false?'Inativo':'Status não informado','Cliques: '+(item.count===null?'—':item.count),item.organizationId?'Marca: '+item.organizationId:''].filter(Boolean).join(' · ');
-        return '<div class="integration"><div class="grow"><b>'+esc(item.shortUrl||item.urlCode||'URL encurtada')+'</b><div class="muted">'+esc(details)+'</div>'+(item.originalUrl?'<div class="muted">Original: <a href="'+esc(item.originalUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(item.originalUrl)+'</a></div>':'')+(item.shortUrl?'<div><a href="'+esc(item.shortUrl)+'" target="_blank" rel="noopener noreferrer">Abrir link curto ↗</a></div>':'')+'<button class="btn secondary" type="button" data-action="loadLomadeeShortUrl(\''+esc(item.urlCode)+'\')">Ver detalhes</button></div></div>';
+        return '<div class="integration"><div class="grow"><b>'+esc(item.shortUrl||item.urlCode||'URL encurtada')+'</b><div class="muted">'+esc(details)+'</div>'+(item.originalUrl?'<div class="muted">Original: <a href="'+esc(safeUrl(item.originalUrl)||"#")+'" target="_blank" rel="noopener noreferrer">'+esc(safeUrl(item.originalUrl)||"#")+'</a></div>':'')+(item.shortUrl?'<div><a href="'+esc(safeUrl(item.shortUrl)||"#")+'" target="_blank" rel="noopener noreferrer">Abrir link curto ↗</a></div>':'')+'<button class="btn secondary" type="button" data-action="loadLomadeeShortUrl(\''+esc(item.urlCode)+'\')">Ver detalhes</button></div></div>';
       }).join(''):'<div class="empty">Nenhum link encontrado com este filtro.</div>')+
       '<div class="actions">'+(page>1?'<button class="btn secondary" type="button" data-action="loadLomadeeShortUrls('+(page-1)+')">Página anterior</button>':'')+(Number(result.totalPages||1)>page?'<button class="btn secondary" type="button" data-action="loadLomadeeShortUrls('+(page+1)+')">Próxima página</button>':'')+'</div>';
   }catch(error){panel.innerHTML='<div class="empty" role="alert">'+esc(error.message||'Consulta indisponível.')+'</div>';}
@@ -4758,7 +4770,7 @@ async function loadLomadeeShortUrl(urlCode){
     var result=await operationRequest('/api/integrations/lomadee?resource=shortener&urlCode='+encodeURIComponent(urlCode));
     var item=(result.items||[])[0];if(!item)throw Error('A API não retornou esse link encurtado.');
     var details=['Código: '+item.urlCode,item.linkType?'Tipo: '+item.linkType:'',item.active===true?'Ativo':item.active===false?'Inativo':'Status não informado','Cliques: '+(item.count===null?'—':item.count),item.organizationId?'Marca: '+item.organizationId:''].filter(Boolean).join(' · ');
-    panel.innerHTML='<h3>Detalhes do link encurtado</h3><div class="integration"><div class="grow"><b>'+esc(item.shortUrl||item.urlCode)+'</b><div class="muted">'+esc(details)+'</div>'+(item.originalUrl?'<p>URL original: <a href="'+esc(item.originalUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(item.originalUrl)+'</a></p>':'')+(item.shortUrl?'<p><a href="'+esc(item.shortUrl)+'" target="_blank" rel="noopener noreferrer">Abrir link curto ↗</a></p>':'')+'<button class="btn secondary" type="button" data-action="loadLomadeeShortUrls(1)">Voltar à lista</button></div></div>';
+    panel.innerHTML='<h3>Detalhes do link encurtado</h3><div class="integration"><div class="grow"><b>'+esc(item.shortUrl||item.urlCode)+'</b><div class="muted">'+esc(details)+'</div>'+(item.originalUrl?'<p>URL original: <a href="'+esc(safeUrl(item.originalUrl)||"#")+'" target="_blank" rel="noopener noreferrer">'+esc(safeUrl(item.originalUrl)||"#")+'</a></p>':'')+(item.shortUrl?'<p><a href="'+esc(safeUrl(item.shortUrl)||"#")+'" target="_blank" rel="noopener noreferrer">Abrir link curto ↗</a></p>':'')+'<button class="btn secondary" type="button" data-action="loadLomadeeShortUrls(1)">Voltar à lista</button></div></div>';
   }catch(error){panel.innerHTML='<div class="empty" role="alert">'+esc(error.message||'Consulta indisponível.')+'</div>';}
 }
 async function loadLomadeeChannel(channelId){
@@ -4784,12 +4796,12 @@ async function loadLomadeeResource(resource,filters){
         var details=resource==='products'?[item.seller,item.currentPrice===null?'':'R$ '+(item.currentPrice/100).toFixed(2),item.available?'Disponível':'Indisponível'].filter(Boolean).join(' · '):
           resource==='campaigns'?[item.type,item.status,item.offerType,item.startAt,item.endAt].filter(Boolean).join(' · '):
           resource==='brands'?[item.status].filter(Boolean).join(' · '):resource==='orders'?['Pedido '+(item.orderId||item.id),item.status?'Status: '+item.status:'',item.value===null?'':'Venda R$ '+Number(item.value).toFixed(2),item.commission===null?'':'Comissão R$ '+Number(item.commission).toFixed(2),item.commissionStatus?'Comissão: '+item.commissionStatus:'',item.createdAt].filter(Boolean).join(' · '):resource==='channels'?['ID: '+item.id,item.active===true?'Ativo':item.active===false?'Inativo':'Status não informado',item.createdAt?'Criado em '+item.createdAt:''].filter(Boolean).join(' · '):[item.type].filter(Boolean).join(' · ');
-        return '<div class="integration"><div class="grow"><b>'+esc(heading)+'</b><div class="muted">'+esc(details)+'</div>'+(resource==='channels'?'<button class="btn secondary" type="button" data-action="loadLomadeeChannel(\''+esc(item.id)+'\')">Ver detalhes</button> ':'')+(resource==='campaigns'?'<button class="btn secondary" type="button" data-action="loadLomadeeCampaign(\''+esc(item.id)+'\')">Ver detalhes</button> ':'')+(item.url?'<a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Abrir conteúdo oficial ↗</a>':'')+'</div></div>';
+        return '<div class="integration"><div class="grow"><b>'+esc(heading)+'</b><div class="muted">'+esc(details)+'</div>'+(resource==='channels'?'<button class="btn secondary" type="button" data-action="loadLomadeeChannel(\''+esc(item.id)+'\')">Ver detalhes</button> ':'')+(resource==='campaigns'?'<button class="btn secondary" type="button" data-action="loadLomadeeCampaign(\''+esc(item.id)+'\')">Ver detalhes</button> ':'')+(item.url?'<a href="'+esc(safeUrl(item.url)||"#")+'" target="_blank" rel="noopener noreferrer">Abrir conteúdo oficial ↗</a>':'')+'</div></div>';
       }).join(''):'<div class="empty">A API não retornou registros para esta consulta.</div>');
   }catch(error){panel.innerHTML='<div class="empty" role="alert">'+esc(error.message||'Consulta indisponível.')+'</div>';}
 }
 async function connectMagaluAccount(){
-  try{var result=await operationRequest('/api/integrations/magalu-connect');if(!result.authorizationUrl)throw Error('A Magalu não retornou a URL de autorização.');window.location.href=result.authorizationUrl;}
+  try{var result=await operationRequest('/api/integrations/magalu-connect');if(!result.authorizationUrl)throw Error('A Magalu não retornou a URL de autorização.');{var authTarget=safeUrl(result.authorizationUrl);if(!authTarget)throw Error("URL de autorização inválida retornada pelo provedor.");window.location.href=authTarget;}}
   catch(error){
     var message=error.message||'Não foi possível iniciar a conexão Magalu.';
     openModal('Conectar Magalu · etapa 1 de 3','O cadastro das chaves API não conecta a conta. Siga esta sequência antes de testar a API.', '<div class="callout"><b>1. Credenciais OAuth do aplicativo</b><p>Configure MAGALU_CLIENT_ID e MAGALU_CLIENT_SECRET nos segredos do projeto Hatchable. Não cole o Client Secret em mensagens nem no código.</p><p><b>2. URL de retorno autorizada</b><br>https://radar-promo-brasil.hatchable.site/api/integrations/magalu-callback</p><p><b>3. Autorizar e validar</b><br>Depois de salvar os segredos e registrar exatamente a URL de retorno no portal Magalu, volte aqui, clique em Conectar conta e autorize. Por fim, use Testar OAuth + API seller.</p><p><b>Diagnóstico retornado:</b> '+esc(message)+'</p><p><a href="https://developers.magalu.com/docs/first-steps/create-an-application/authentication-authorization/index.html" target="_blank" rel="noopener noreferrer">Abrir documentação oficial OAuth ↗</a></p></div>',function(e){e.preventDefault();closeModal();});
@@ -4893,7 +4905,7 @@ async function connectN8nMcp(){
     var response=await fetch('/api/n8n/mcp-connect',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
     var data=await response.json();
     if(!response.ok||!data.authorizationUrl)throw Error(data.error||'Não foi possível iniciar a conexão OAuth do n8n.');
-    window.location.href=data.authorizationUrl;
+    {var authTarget=safeUrl(data.authorizationUrl);if(!authTarget)throw Error("URL de autorização inválida retornada pelo provedor.");window.location.href=authTarget;}
   }catch(error){toast(error.message||'Falha ao conectar o servidor MCP.');}
 }
 async function testN8nMcp(){
@@ -4934,7 +4946,7 @@ async function openSheinTools(){
           catch(err){results.push({url:found[i],error:err.message||'Falha na validação'});}
         }
         closeModal();
-        var rows=results.map(function(item){var r=item.result||{},a=r.affiliateLink||{};return '<div class="callout"><b>'+esc(a.valid?'Domínio reconhecido':'Não validado')+'</b><p style="word-break:break-all">'+esc(item.url)+'</p><p>'+esc(item.error||r.message||r.note||'A validação não confirma rastreamento ou comissão.')+'</p><small>Rastreamento: não verificado · Publicação: desativada</small></div>';}).join('');
+        var rows=results.map(function(item){var r=item.result||{},a=r.affiliateLink||{};return '<div class="callout"><b>'+esc(a.valid?'Domínio reconhecido':'Não validado')+'</b><p style="word-break:break-all">'+esc(safeUrl(item.url)||"#")+'</p><p>'+esc(item.error||r.message||r.note||'A validação não confirma rastreamento ou comissão.')+'</p><small>Rastreamento: não verificado · Publicação: desativada</small></div>';}).join('');
         openModal('Importação SHEIN · resultado','Links extraídos da mensagem e conferidos individualmente. Nenhuma oferta foi criada ou publicada.',rows,function(e){e.preventDefault();closeModal();});
         var submitBatch=document.querySelector('#form button[type="submit"]');if(submitBatch)submitBatch.textContent='Fechar';
         return;
@@ -5134,7 +5146,7 @@ async function connectMercadoLivre(){
     toast('Preparando conexão segura com o Mercado Livre…');
     var data=await operationRequest('/api/mercadolivre/connect');
     if(!data.authorizationUrl)throw Error('O Mercado Livre não retornou o endereço de autorização.');
-    window.location.href=data.authorizationUrl;
+    {var authTarget=safeUrl(data.authorizationUrl);if(!authTarget)throw Error("URL de autorização inválida retornada pelo provedor.");window.location.href=authTarget;}
   }catch(error){toast(error.message||'Não foi possível iniciar a conexão com o Mercado Livre.');}
 }
 async function captureMonitor(id,button){

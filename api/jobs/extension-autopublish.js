@@ -16,10 +16,11 @@ export default async function handler(req, res) {
     WHERE COALESCE(s.enabled,false)=true AND o.imported_by='CHROME_EXTENSION' AND o.status='PENDING'
       AND NULLIF(trim(o.title),'') IS NOT NULL AND o.current_price>0
       AND NULLIF(trim(o.affiliate_url),'') LIKE 'https://%'
+      AND COALESCE(o.classification_reason,'') NOT LIKE '%AUTO_VALIDATED_AWAITING_HUMAN_APPROVAL%'
     ORDER BY o.created_at ASC LIMIT 100
   `)).rows;
 
-  const result={ok:true,scanned:rows.length,approved:0,blocked:0,deferred:0,queued:0,failed:0,accounts:0};
+  const result={ok:true,scanned:rows.length,approved:0,validated:0,awaitingHumanApproval:0,blocked:0,deferred:0,queued:0,failed:0,accounts:0};
   if (!rows.length) return res.json({...result,idle:true,reason:'NO_VERIFIED_EXTENSION_OFFERS'});
 
   const eligible=[];
@@ -33,12 +34,14 @@ export default async function handler(req, res) {
     eligible.push({id:o.id,account_id:o.account_id,current_price:current,original_price:original});
   }
 
-  // Approve the whole verified batch in one database statement instead of one UPDATE per offer.
-  let approvedRows=[];
+  // Fase 1 (2026-12-25): valida tecnicamente o lote verificado em um único
+  // UPDATE, mas NÃO aprova: a oferta segue PENDING aguardando aprovação
+  // humana explícita (antes este job marcava status='APPROVED' direto).
+  let validatedRows=[];
   if(eligible.length){
     const updated=await db.query(`
-      UPDATE offers o SET status='APPROVED',validation_status='VALIDATED',
-        classification_reason=COALESCE(classification_reason,'Fluxo Master: identidade, preço atual e link afiliado válidos.'),
+      UPDATE offers o SET validation_status='VALIDATED',
+        classification_reason=COALESCE(NULLIF(o.classification_reason,'')||'; ','')||'AUTO_VALIDATED_AWAITING_HUMAN_APPROVAL: Fluxo Master: identidade, preço atual e link afiliado válidos; aguardando aprovação humana.',
         updated_at=now()
       FROM jsonb_to_recordset($1::jsonb) AS x(id text,account_id text,current_price numeric,original_price numeric)
       WHERE o.id=x.id AND o.account_id=x.account_id AND o.status='PENDING'
@@ -46,11 +49,12 @@ export default async function handler(req, res) {
         AND NULLIF(trim(o.affiliate_url),'') LIKE 'https://%'
       RETURNING o.id,o.account_id
     `,[JSON.stringify(eligible)]);
-    approvedRows=updated.rows||[];
+    validatedRows=updated.rows||[];
   }
 
-  result.approved=approvedRows.length;
-  const readyAccounts=[...new Set(approvedRows.map(o=>o.account_id))];
+  result.validated=validatedRows.length;
+  result.awaitingHumanApproval=validatedRows.length;
+  const readyAccounts=[...new Set(validatedRows.map(o=>o.account_id))];
   result.accounts=readyAccounts.length;
   for(const accountId of readyAccounts){
     try{

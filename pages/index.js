@@ -1,6 +1,7 @@
+import { applyPageSecurityHeaders } from 'lib/security.js';
 export const access='public';
 export const methods=['GET'];
-export default function(req,res){res.setHeader('Content-Type','text/html; charset=utf-8');res.send(String.raw`<!doctype html>
+export default function(req,res){applyPageSecurityHeaders(res);res.setHeader('Content-Type','text/html; charset=utf-8');res.send(String.raw`<!doctype html>
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />

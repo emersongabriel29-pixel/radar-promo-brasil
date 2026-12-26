@@ -10,7 +10,7 @@ function money(value) {
 function safeUrl(value, protocols = ['https:']) {
   try {
     const url = new URL(String(value || ''), window.location.origin);
-    return protocols.includes(url.protocol) ? url.href : '';
+    return protocols.includes(url.protocol) && !url.username && !url.password ? url.href : '';
   } catch {
     return '';
   }
