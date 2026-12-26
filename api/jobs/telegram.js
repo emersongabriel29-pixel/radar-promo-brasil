@@ -6,6 +6,8 @@ import { formatPromo } from 'lib/promo-message.js';
 import { eligiblePublication, deferUnsentPublications } from 'lib/delivery.js';
 import { publicationPrioritySql } from 'lib/publication-priority.js';
 import { medicationProductSql } from 'lib/product-safety.js';
+import { claimWindowSize } from 'lib/queue-core.js';
+import { runQueueWatchdog } from 'lib/queue-health.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -25,7 +27,7 @@ async function claimBatch(accountId, ids) {
           UPDATE publications p
           SET status='DISPATCHING',attempts=p.attempts+1,last_attempt_at=now(),dispatch_token=gen_random_uuid()::text
           FROM promo_groups g
-          WHERE p.id=ANY($1::text[]) AND p.account_id=$2
+          WHERE p.id IN (SELECT id FROM publications WHERE id=ANY($1::text[]) AND account_id=$2 AND status IN ('READY','RETRY') FOR UPDATE SKIP LOCKED) AND p.account_id=$2
             AND p.status IN ('READY','RETRY')
             AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now())
             AND g.id=p.group_id AND g.account_id=p.account_id
@@ -89,18 +91,39 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
   `,[accountId,Math.max(1,Math.min(50,Number(settings.batch_size)||12))]);
   result.legacyPromoted = Number(legacyPromotion.rows[0]?.promoted_publications||0);
   const configuredOrder = asArray(settings.source_order).map(x=>clean(x,60).toUpperCase()).filter(Boolean);
-  const availableRows = (await runQuery('availableRows', `
+  // Timeout da fila (2026-12-25): a consulta antiga ordenava a fila elegível
+  // inteira com joins pesados (lateral de descoberta, anti-duplicidade
+  // AliExpress com regexp por linha) e o DISTINCT de fontes varria tudo —
+  // quanto maior o backlog, mais lenta a consulta que deveria drená-lo
+  // (SQLSTATE 57014, estágio candidates). Agora: janela limitada ordenada
+  // por prioridade/idade (índice parcial idx_publications_queue_claim),
+  // elegibilidade Fase 1 só dentro da janela e detalhes pesados só para os
+  // IDs já selecionados. Item fora da janela entra nos próximos turnos;
+  // vencido sai pela expiração de 48h, sem despejo de preço velho.
+  const batchLimit = Math.max(1,Math.min(100,Math.floor(Number(settings.batch_size)||20)));
+  const windowSize = claimWindowSize(batchLimit);
+  const windowCte = `
+    WITH window_rows AS (
+      SELECT p.id,p.account_id,p.offer_id,p.group_id,p.content_type,p.schedule_id,
+             p.eligibility_policy_version,p.priority,p.created_at,p.next_attempt_at
+      FROM publications p
+      JOIN promo_groups g0 ON g0.id=p.group_id AND g0.account_id=p.account_id
+        AND g0.status='ACTIVE' AND g0.platform='TELEGRAM' AND NULLIF(trim(g0.external_id),'') IS NOT NULL
+      WHERE p.account_id=$1 AND p.status IN ('READY','RETRY')
+        AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now())
+      ORDER BY p.priority DESC,p.created_at ASC
+      LIMIT $2
+    )`;
+  const availableRows = (await runQuery('availableRows', windowCte + `
     SELECT DISTINCT COALESCE(upper(o.source),CASE WHEN p.content_type='MESSAGE' THEN 'MANUAL' END) AS source
-    FROM publications p
+    FROM window_rows p
     LEFT JOIN offers o ON o.id=p.offer_id AND o.account_id=p.account_id
     JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id
-    WHERE p.account_id=$1 AND p.status IN ('READY','RETRY')
-      AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now())
-      AND g.status='ACTIVE' AND g.platform='TELEGRAM'
+    WHERE g.status='ACTIVE' AND g.platform='TELEGRAM'
       AND NULLIF(trim(g.external_id),'') IS NOT NULL
       AND ${eligiblePublication}
         AND COALESCE(upper(o.source),CASE WHEN p.content_type='MESSAGE' THEN 'MANUAL' END) IS NOT NULL
-  `,[accountId])).rows;
+  `,[accountId,windowSize])).rows;
   const available = new Set(availableRows.map(row=>clean(row.source,60).toUpperCase()).filter(Boolean));
   const discovered = [...available].filter(source=>!configuredOrder.includes(source)).sort();
   const order = [...configuredOrder,...discovered];
@@ -116,7 +139,22 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
     if (item.enabled === false || !available.has(source)) { result.skipped++; continue; }
     const sourceBatch = Math.max(1,Math.min(100,Math.floor(Number(item.batchSize)||Number(settings.batch_size)||20)));
     const limit = Math.min(Number(settings.batch_size)||20,sourceBatch);
-    const candidates = (await runQuery('candidates', `
+    // Fase 1: só IDs elegíveis da fonte dentro da janela limitada.
+    const candidateIds = (await runQuery('candidates', windowCte + `
+      SELECT p.id
+      FROM window_rows p
+      LEFT JOIN offers o ON o.id=p.offer_id AND o.account_id=p.account_id
+      JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id
+      WHERE g.status='ACTIVE' AND g.platform='TELEGRAM'
+        AND NULLIF(trim(g.external_id),'') IS NOT NULL
+        AND ${eligiblePublication} AND COALESCE(upper(o.source),CASE WHEN p.content_type='MESSAGE' THEN 'MANUAL' ELSE '' END)=$3
+      ORDER BY p.priority DESC,p.created_at ASC
+      LIMIT $4
+    `,[accountId,windowSize,source,claimWindowSize(limit)])).rows.map(row=>row.id);
+    if (!candidateIds.length) { result.skipped++; continue; }
+    // Fase 2: detalhes (categoria, descoberta, anti-duplicidade AliExpress)
+    // só para os IDs da janela, reranqueados pela prioridade completa.
+    const candidates = (await runQuery('candidateDetails', `
       SELECT p.id,p.group_id AS "groupId",p.content_type AS "contentType",p.account_id AS "accountId",
         p.message,p.offer_id AS "offerId",COALESCE(p.image_url,o.image_url) AS "imageUrl",
         COALESCE(p.image_storage_key,o.image_storage_key) AS "imageStorageKey",p.attempts,
@@ -134,11 +172,11 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
         ORDER BY last_seen_at DESC LIMIT 1
       ) d ON true
       JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id
-      WHERE p.account_id=$1 AND p.status IN ('READY','RETRY')
+      WHERE p.id=ANY($1::text[]) AND p.account_id=$2 AND p.status IN ('READY','RETRY')
         AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now())
         AND g.status='ACTIVE' AND g.platform='TELEGRAM'
         AND NULLIF(trim(g.external_id),'') IS NOT NULL
-        AND ${eligiblePublication} AND COALESCE(upper(o.source),CASE WHEN p.content_type='MESSAGE' THEN 'MANUAL' ELSE '' END)=$2
+        AND ${eligiblePublication}
         AND (upper(COALESCE(o.source,''))<>'ALIEXPRESS' OR NOT EXISTS (
           SELECT 1 FROM publications recent
           JOIN offers recent_offer ON recent_offer.id=recent.offer_id AND recent_offer.account_id=recent.account_id
@@ -153,7 +191,7 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
         ))
       ORDER BY ${publicationPrioritySql('p','o','d')} DESC,p.created_at ASC
       LIMIT $3
-    `,[accountId,source,limit])).rows;
+    `,[candidateIds,accountId,limit])).rows;
     if (candidates.length) { selected=source; selectedConfig=item; rows=candidates; break; }
     result.skipped++;
   }
@@ -287,7 +325,13 @@ export default async function handler(req,res) {
         await db.query("UPDATE publication_scheduler_settings SET last_result=$2::jsonb,updated_at=now() WHERE account_id=$1",[row.account_id,JSON.stringify({status:'ERROR',stage:errorStage,error:errorCode,detail:errorDetail})]);
       }
     }
-    return res.json({ok:totals.failed===0,...totals,centralScheduler:true,cadence:'hourly-cron'});
+    // Watchdog da fila: elegível parado sem entrega confirmada vira alerta
+    // em log (e no readiness); sem envio externo. Falha do watchdog não
+    // derruba o turno de entrega.
+    let queueWatchdog=null;
+    try { queueWatchdog=await runQueueWatchdog(db,totals.results.map(r=>r.accountId)); }
+    catch(error){ console.error('queue watchdog failed',String(error?.code||error?.name||'ERROR').slice(0,60)); }
+    return res.json({ok:totals.failed===0,...totals,queueWatchdog,centralScheduler:true,cadence:'hourly-cron'});
   }catch(error){
     console.error('publication scheduler failed',String(error?.code||error?.name||'ERROR').slice(0,80),String(error?.message||'').slice(0,180));
     return res.status(500).json({error:'Falha no escalonador central de publicações.'});

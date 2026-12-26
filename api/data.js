@@ -9,6 +9,7 @@ import { hydrateImages } from 'lib/offer-images.js';
 import {setScheduleStatus,validDay} from 'lib/recurrences.js';
 import {canActivateMonitor} from 'lib/monitoring.js';
 import { enqueueMatches } from 'lib/autopilot.js';
+import { checkEnqueueCapacity } from 'lib/queue-health.js';
 
 export const access='member';
 export const methods=['GET','POST','PUT','DELETE'];
@@ -106,6 +107,10 @@ export default async function(req,res){
       const contentType=txt(b.contentType,20)||'PROMOTION';
       if(!['PROMOTION','MESSAGE'].includes(contentType))return res.status(400).json({error:'Tipo de publicação inválido.'});
       if(contentType==='MESSAGE'&&group.platform!=='TELEGRAM')return res.status(412).json({error:'Mensagem sem imagem está disponível neste fluxo apenas para Telegram.'});
+      // Freio da fila (2026-12-25): nem o enfileiramento manual passa da
+      // profundidade configurada por destino/total (capacidade do entregador).
+      const capacity=await checkEnqueueCapacity(db,a.id,groupId,1);
+      if(!capacity.allowed)return res.status(429).json({error:'Fila cheia neste destino ('+capacity.destinationDepth+'/'+capacity.limits.perDestination+', total '+capacity.totalDepth+'/'+capacity.limits.total+'). Aguarde a entrega drenar ou ajuste radar_queue_max_depth_per_destination.',queueBackpressure:capacity});
       await db.query('INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,mode,priority,mention_all,image_storage_key,content_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',[uid(),a.id,offerId,groupId,b.scheduledAt?'SCHEDULED':'READY',b.scheduledAt||null,txt(b.message,3000)||found.message,contentType==='MESSAGE'?null:found.image_url,txt(b.mode,30)||'ON_DEMAND',b.priority==='FLASH'?100:0,b.mentionAll==='true',contentType==='MESSAGE'?null:found.image_storage_key,contentType]);
       if(group.platform==='TELEGRAM'&&!b.scheduledAt)await scheduler.now('/api/jobs/telegram');
     }else if(req.method==='POST'&&entity==='monitor'){

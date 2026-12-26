@@ -1,4 +1,5 @@
 import { config, db } from 'hatchable';
+import { getQueueHealth } from 'lib/queue-health.js';
 
 export const access='member';
 export const methods=['GET'];
@@ -63,7 +64,13 @@ export default async function(req,res){
     item('storefront','Vitrine pública',storefront,storefront?'Vitrine publicada.':'Vitrine ainda não publicada.','Publique a vitrine em Conta.')
   ];
   const coreReady=core.filter(x=>x.ready).length,externalReady=external.filter(x=>x.ready).length;
+  // Watchdog da fila (2026-12-25): estado do entregador, profundidade
+  // elegível, idade do elegível mais antigo e última entrega confirmada.
+  // Fila vazia/sem elegíveis = IDLE saudável, sem alerta falso.
+  let queueHealth=null;
+  try{queueHealth=await getQueueHealth(db,a);}catch{queueHealth={state:'UNKNOWN',alert:false,reasons:['QUEUE_HEALTH_CHECK_FAILED']};}
   return res.json({
+    queueHealth,
     status:coreReady===core.length?'OPERATIONAL':'SETUP_REQUIRED',
     productionReady:coreReady===core.length,
     verificationScope:'ACCOUNT_CONFIGURATION_AND_RECENT_DELIVERY',

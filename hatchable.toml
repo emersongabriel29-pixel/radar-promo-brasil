@@ -323,3 +323,24 @@ schedule = "17 9 * * *"
 [[cron]]
 path = "/api/jobs/offer-expiry-48h"
 schedule = "23 * * * *"
+
+# Fila de publicações — timeout, freio e alerta (Emerson, 2026-12-25).
+# Freio = profundidade máxima da fila derivada da capacidade do entregador
+# (~14/turno, pico ~670/dia). Sem limite de 5/dia e sem cooldown de 2h.
+[[config]]
+name = "radar_queue_max_depth_per_destination"
+required = false
+default = "56"
+description = "Profundidade máxima da fila por destino (READY/RETRY/SCHEDULED/DISPATCHING). Padrão 56 = 4 turnos de ~14 entregas. Produtor não enfileira além disso; excedente é bloqueado com motivo no log/resumo."
+
+[[config]]
+name = "radar_queue_max_depth_total"
+required = false
+default = "672"
+description = "Profundidade máxima total da fila da conta. Padrão 672 ≈ 1 dia da capacidade observada do entregador Telegram (~670/dia); preço oficial vale 24h e oferta expira em 48h."
+
+[[config]]
+name = "radar_queue_watchdog_stall_minutes"
+required = false
+default = "120"
+description = "Minutos com item elegível parado e sem entrega confirmada para o watchdog alertar (readiness queueHealth + log horário). Fila vazia/sem elegíveis não alerta."

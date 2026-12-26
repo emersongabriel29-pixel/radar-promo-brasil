@@ -1,4 +1,6 @@
+import { db } from 'hatchable';
 import { expireStaleOffers } from 'lib/offer-expiry.js';
+import { runQueueWatchdog } from 'lib/queue-health.js';
 
 // Regra das 48 horas (Emerson, 2026-12-25): oferta ativa sem revalidação
 // de preço oficial (OFFICIAL_API) há mais de 48h sai do catálogo/fila por
@@ -12,5 +14,11 @@ export const methods = ['POST'];
 
 export default async function handler(req, res) {
   const result = await expireStaleOffers();
-  return res.json({ ok: true, rule: '48h-sem-preco-oficial', ...result });
+  // Watchdog da fila no mesmo cron horário (sem cron novo, sem religar
+  // coleta/entrega, sem mensagem externa): elegível parado além do período
+  // configurável sem entrega confirmada vira ALERT em log e no readiness.
+  let queueWatchdog = null;
+  try { queueWatchdog = await runQueueWatchdog(db); }
+  catch (error) { console.error('[queue-watchdog] hourly check failed', String(error?.code || error?.name || 'ERROR').slice(0, 60)); }
+  return res.json({ ok: true, rule: '48h-sem-preco-oficial', ...result, queueWatchdog });
 }

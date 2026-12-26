@@ -1,6 +1,7 @@
 import { db,scheduler } from 'hatchable';
 import { getOrCreateAccount } from 'lib/accounts.js';
 import { httpsUrl } from 'lib/validation.js';
+import { checkEnqueueCapacity } from 'lib/queue-health.js';
 // Offer eligibility is checked from account-scoped rows below.
 
 export const access='member';
@@ -44,11 +45,18 @@ export default async function(req,res){
   const candidates=preview.routes[0].offers;
   const existing=(await db.query("SELECT offer_id AS \"offerId\" FROM publications WHERE account_id=$1 AND group_id=$2 AND status IN ('READY','RETRY','SCHEDULED','DISPATCHING','PUBLISHED') AND offer_id IS NOT NULL",[account.id,groupId])).rows;
   const already=new Set(existing.map(x=>x.offerId));
-  const offers=candidates.filter(o=>!already.has(o.id));
-  if(!offers.length)return res.status(409).json({error:'Todas as ofertas deste lote já têm publicação existente neste destino.'});
+  const eligibleOffers=candidates.filter(o=>!already.has(o.id));
+  if(!eligibleOffers.length)return res.status(409).json({error:'Todas as ofertas deste lote já têm publicação existente neste destino.'});
+  // Freio da fila (2026-12-25): lote só enfileira até a profundidade
+  // configurada do destino/total; o excedente é reportado, não despejado.
+  const capacity=await checkEnqueueCapacity(db,account.id,groupId,1);
+  if(!capacity.allowed)return res.status(429).json({error:'Fila cheia neste destino ('+capacity.destinationDepth+'/'+capacity.limits.perDestination+', total '+capacity.totalDepth+'/'+capacity.limits.total+'). Aguarde a entrega drenar.',queueBackpressure:capacity});
+  const offers=eligibleOffers.slice(0,capacity.headroom);
+  const blockedByCapacity=eligibleOffers.length-offers.length;
+  if(blockedByCapacity)console.warn('[queue-backpressure] batch blocked by capacity',JSON.stringify({accountId:account.id,groupId,blockedByCapacity,limits:capacity.limits}));
   await db.transaction(offers.map(o=>({sql:"INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,image_storage_key,mode,priority,batch_id,batch_category_id) SELECT $1,$2,o.id,$4,'READY',NULL,o.message,o.image_url,o.image_storage_key,'BATCH',0,$5,$6 FROM offers o WHERE o.id=$3 AND o.account_id=$2 AND o.status IN ('APPROVED','PUBLISHED') AND o.affiliate_url LIKE 'https://%' AND o.image_url IS NOT NULL",params:[id(),account.id,o.id,groupId,batchId,categoryId||o.categoryId||null]})));
   await scheduler.now('/api/jobs/telegram');
   const result=(await db.query("SELECT status,count(*)::int AS count FROM publications WHERE account_id=$1 AND batch_id=$2 GROUP BY status",[account.id,batchId])).rows;
-  return res.json({ok:true,batchId,prepared:offers.length,results:result,message:'Lote enviado ao agendador. Confira o status por publicação antes de reenviar.'});
+  return res.json({ok:true,batchId,prepared:offers.length,blockedByCapacity,queueBackpressure:capacity,results:result,message:'Lote enviado ao agendador. Confira o status por publicação antes de reenviar.'});
  }catch(e){return res.status(e.status||500).json({error:e.status?e.message:'Falha ao processar lote.'})}
 }
