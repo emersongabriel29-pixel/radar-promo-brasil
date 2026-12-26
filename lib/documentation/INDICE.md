@@ -1,5 +1,9 @@
 # Documentação oficial — Radar Promo Brasil
 
+## Menu por destinos + telas Site/App — Fases 1-2 — 26/12/2026
+
+Ver MENU-DESTINOS-SITE-APP-2026-12-26.md neste diretório. Menu Operação/Canais de mensagem (Telegram, WhatsApp recolhido)/Site e App (Site, App)/Análise/Gestão; legado arquivado fora do menu sem apagar código/rotas; telas Site/App somente leitura via GET /api/admin/destinations-health, campo sem fonte = "sem fonte ainda". Coleta/publicação seguem desligadas.
+
 ## Design do APK corrigido — 02/12/2026
 
 Ver ANDROID-DESIGN-FIEL-2026-12-02.md. Layout do material enviado aplicado ao Flutter; APK0.4.1+7 de teste,113Flutter/266Node/3e2e e download público/checksum aprovados. Assinatura original preservada. Documento novo espelhado byte a byte, rascunho privado sem deploy. Instalação em aparelho e conclusão integral das25auditorias pendentes. Conteúdos exclusivos abaixo preservados.

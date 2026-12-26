@@ -76,7 +76,7 @@ export default function(req,res){applyPageSecurityHeaders(res);res.setHeader('Co
       </div>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="/radar.js?v=20261029-ai-usage-dashboard-v1" defer></script>
+    <script src="/radar.js?v=20261226-menu-canais-site-app-v2" defer></script>
   </body>
 </html>
 `);}

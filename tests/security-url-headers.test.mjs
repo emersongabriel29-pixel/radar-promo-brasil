@@ -126,10 +126,10 @@ test('painel e páginas validam esquema de URL dinâmica (safeUrl)', () => {
   }
 });
 
-test('migração RLS é deny-by-default e está marcada como não aplicada', () => {
+test('migração RLS é deny-by-default e está marcada como aplicada em 2026-12-26', () => {
   const sql = fs.readFileSync(
     new URL('../supabase/migrations/20261225120000_rls_deny_by_default.sql', import.meta.url), 'utf8');
-  assert.match(sql, /NAO APLICADO/);
+  assert.match(sql, /STATUS: APLICADO em 2026-12-26/);
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
   assert.match(sql, /REVOKE ALL ON ALL TABLES IN SCHEMA public/);
   assert.doesNotMatch(sql, /^\s*CREATE POLICY/im);

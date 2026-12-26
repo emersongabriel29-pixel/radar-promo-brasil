@@ -67,42 +67,59 @@ var D = {
   current = "dashboard",
   selected = null,
   reportDays = 30;
+// Menu reorganizado por destino (Fases 1-2, 2026-12-26, ordem de Emerson):
+// Operação / Canais de mensagem (Telegram, WhatsApp recolhido) /
+// Site e App (separados dos canais) / Análise /
+// Gestão. Legado (clone, curador, criação rápida, Estúdio IA, Agente Social,
+// Assistente, Tráfego, Leads, vitrine antiga) saiu do menu principal e vive
+// no grupo oculto "archive": código e rotas preservados, acesso só pelo hash
+// direto já existente (ex.: #clone, #archive). Nada foi apagado.
 var NAV = [
   ["dashboard", "Central", "DB", "Operação"],
   ["radar", "Radar", "RD", "Operação"],
   ["offers", "Ofertas", "OF", "Operação"],
   ["publishing", "Publicações", "PB", "Operação"],
-  ["channels", "Canais", "CN", "Análise"],
+  ["telegram", "Telegram", "TG", "Canais de mensagem"],
+  ["whatsapp", "WhatsApp (recolhido)", "WA", "Canais de mensagem"],
+  ["site", "Site", "ST", "Site e App"],
+  ["app", "App", "AP", "Site e App"],
   ["reports", "Relatórios", "BI", "Análise"],
   // Consumo de IA fica como subárea de Configurações.
   ["settings", "Configurações", "CT", "Gestão"],
 ];
 var GROUPS = {
-  radar: [
-    ["monitoring", "Monitoramento 24h", "24", "monitoring"],
-    ["clone", "Modo clone", "CL", "cloneView"],
-    ["quick", "Criação rápida", "60", "quick"],
+  radar: [["monitoring", "Monitoramento 24h", "24", "monitoring"]],
+  offers: [["offers", "Ofertas e cupons", "OF", "offers"]],
+  publishing: [
+    ["queues", "Filas e agendamento", "FQ", "queues"],
+    ["templates", "Modelos de mensagem", "TM", "messageTemplatesView"],
+    ["scheduler", "Escalonador de publicações", "10", "publicationSchedulerView"],
   ],
-  offers: [
-    ["offers", "Ofertas e cupons", "OF", "offers"],
-    ["curator", "Curador de ofertas", "IA", "curatorView"],
-    ["studio", "Estúdio de IA", "AI", "studio"],
-    ["growth", "Tráfego e redes sociais", "AD", "growth"],
-    ["socialagent", "Agente Radar Social", "RS", "socialAgent"],
-    ["assistant", "Assistente Radar", "AI", "assistantView"],
+  telegram: [
+    ["telegram-groups", "Canais do Telegram", "TG", "telegramGroups"],
+    ["telegram-bots", "Bots e conexão", "BT", "telegramBotsView"],
   ],
-  publishing: [["queues", "Filas e agendamento", "FQ", "queues"]],
-  channels: [
-    ["groups", "Grupos e canais", "GR", "groups"],
-    ["leads", "Gestão de leads", "LD", "leads"],
+  whatsapp: [
+    ["whatsapp-groups", "Destinos do WhatsApp", "WA", "whatsappGroups"],
+    ["whatsapp-connections", "Conexões", "CN", "whatsappConnectionsView"],
   ],
   settings: [
     ["security", "Segurança e LGPD", "SX", "security"],
     ["integrations", "Integrações", "IN", "integrations"],
-    ["account", "Conta, vitrine e planos", "CT", "accountView"],
-    ["templates", "Modelos de mensagem", "TM", "messageTemplatesView"],
-    ["scheduler", "Escalonador de publicações", "10", "publicationSchedulerView"],
     ["aiusage", "Consumo de IA", "AI", "aiUsageView"],
+  ],
+  // Arquivo oculto: fora do menu principal, acessível só por hash direto
+  // (#archive ou o hash antigo de cada tela). Código/rotas intactos.
+  archive: [
+    ["clone", "Modo clone (arquivado)", "CL", "cloneView"],
+    ["quick", "Criação rápida (arquivado)", "60", "quick"],
+    ["curator", "Curador de ofertas (arquivado)", "IA", "curatorView"],
+    ["studio", "Estúdio de IA (arquivado)", "AI", "studio"],
+    ["growth", "Tráfego e redes sociais (arquivado)", "AD", "growth"],
+    ["socialagent", "Agente Radar Social (arquivado)", "RS", "socialAgent"],
+    ["assistant", "Assistente Radar (arquivado)", "AI", "assistantView"],
+    ["leads", "Gestão de leads (arquivado)", "LD", "leads"],
+    ["account", "Conta, vitrine e planos (arquivado)", "CT", "accountView"],
   ],
 };
 var LABEL = {
@@ -166,9 +183,7 @@ function off(id) {
   });
 }
 var OFFER_CATEGORIES = [
-  { id: "catalog", title: "Ofertas", description: "Catálogo e curadoria", views: ["offers", "curator", "assistant"] },
-  { id: "ai", title: "IA", description: "Conteúdo, arte e vídeo", views: ["studio"] },
-  { id: "social", title: "Redes e campanhas", description: "Canais, anúncios e posts", views: ["growth", "socialagent"] },
+  { id: "catalog", title: "Ofertas", description: "Catálogo automático", views: ["offers"] },
 ];
 function offerCategoryForView(view) {
   var category = OFFER_CATEGORIES.find(function (item) { return item.views.indexOf(view) !== -1; });
@@ -193,8 +208,8 @@ function offersWorkspace() {
     visibleItems.map(function (item) {
       return '<button type="button" class="group-tab offers-view-tab ' + (item[0] === active[0] ? "on" : "") + '" aria-current="' + (item[0] === active[0] ? "page" : "false") + '" data-action="switchGroup(&quot;offers&quot;,&quot;' + item[0] + '&quot;)"><span class="ico" aria-hidden="true">' + item[2] + '</span><span>' + item[1] + '</span></button>';
     }).join("") +
-    (category.id === "ai" ? '<a class="offers-video-link" href="/estudio-videos"><span class="offers-video-icon" aria-hidden="true">▶</span><span><b>Estúdio de Vídeos</b><small>Crie, renderize e salve vídeos</small></span><span aria-hidden="true">↗</span></a><a class="offers-video-link" href="/radar-video-ia"><span class="offers-video-icon" aria-hidden="true">✦</span><span><b>Radar Vídeo IA</b><small>Análise de link e roteiro com IA</small></span><span aria-hidden="true">↗</span></a>' : "") +
-    '</div><div class="offers-rail-foot">Todos os recursos e conexões da conta continuam disponíveis.</div></aside><section class="offers-content" id="group-panel" aria-label="' + active[1] + '">' + window[active[3]]() + '</section></div>' + offerBuilderSettingsPanel();
+    "" +
+    '</div><div class="offers-rail-foot">Catálogo automático: seleção por ranking, sem avaliação humana. Telas antigas de curadoria/IA estão arquivadas fora do menu.</div></aside><section class="offers-content" id="group-panel" aria-label="' + active[1] + '">' + window[active[3]]() + '</section></div>' + offerBuilderSettingsPanel();
 }
 function groupPage(key) {
   if (key === "offers") return offersWorkspace();
@@ -217,7 +232,13 @@ function groupPage(key) {
         );
       })
       .join("");
+  var banner = key === "archive"
+    ? '<div class="callout csp-margin-bottom-16px" role="note"><b>Arquivo.</b> Estas telas saíram do menu principal em 2026-12-26 (modelo automático, sem avaliação humana; teto de IA R$ 0). O código e as rotas continuam existindo e o acesso é só por este endereço direto (#archive ou o hash antigo de cada tela). Nada aqui foi apagado.</div>'
+    : key === "whatsapp"
+      ? '<div class="callout csp-margin-bottom-16px" role="note"><b>WhatsApp recolhido:</b> ainda não há destino válido de WhatsApp. As telas continuam aqui para quando existir um destino; nada é enviado por elas agora.</div>'
+      : "";
   return (
+    banner +
     '<div class="group-tabs">' +
     tabs +
     '</div><div class="group-panel" id="group-panel">' +
@@ -237,7 +258,7 @@ function switchGroup(key, id) {
     b.classList.toggle("on", b.textContent.trim().includes(item[1]));
   });
   document.getElementById("group-panel").innerHTML = window[item[3]]();
-  if(key==="settings"&&id==="integrations"){loadApiCredentials();loadMarketplaceStatus();}if(key==="settings"&&id==="templates")loadOfferBuilderSettings();if(key==="settings"&&id==="scheduler")loadPublicationSchedulerSettings();
+  if(key==="settings"&&id==="integrations"){loadApiCredentials();loadMarketplaceStatus();}if(id==="templates")loadOfferBuilderSettings();if(id==="scheduler")loadPublicationSchedulerSettings();
 }
 async function call(method, body, query) {
   var r = await fetch("/api/data" + (query || ""), {
@@ -377,7 +398,7 @@ function dashboard() {
       validatedMarketplaces > 0 &&
       activeConnections > 0;
   return (
-    '<section class="hero"><div><div class="eyebrow eyebrow-highlight">RESUMO DA OPERAÇÃO</div><h2>Ofertas, canais e envios em um só lugar.</h2><p>Acompanhe as fontes, revise ofertas e confira a fila antes de publicar. Links e requisitos do canal são verificados antes do envio.</p><div class="actions"><button type=\"button\" id=\"create-promotion\" class=\"btn\" data-action=\"show(\'quick\')\">Criar promoção</button><button type="button" id="configure-monitor" class="btn secondary" data-action="show(\'monitoring\')">Configurar monitor</button></div></div><div class="pulsebox"><div class="pulse"><span>Motor de automação</span><i class="dot"></i></div><strong>' +
+    '<section class="hero"><div><div class="eyebrow eyebrow-highlight">RESUMO DA OPERAÇÃO</div><h2>Ofertas e destinos em um só lugar.</h2><p>Seleção automática por ranking, sem avaliação humana. Acompanhe Telegram, WhatsApp (recolhido), Site e App, e confira a fila. Coleta e publicação seguem desligadas até ordem nova.</p><div class="actions"><button type=\"button\" id=\"create-promotion\" class=\"btn\" data-action=\"show(\'offers\')\">Ver ofertas</button><button type="button" id="configure-monitor" class="btn secondary" data-action="show(\'monitoring\')">Configurar monitor</button></div></div><div class="pulsebox"><div class="pulse"><span>Motor de automação</span><i class="dot"></i></div><strong>' +
     (operationOn ? "24/7 ativo" : "Em configuração") +
     "</strong><small>" +
     active +
@@ -404,19 +425,25 @@ function dashboard() {
       "monitoring",
     ) +
     mode(
+      "DESTINO",
+      "Telegram",
+      "Canais, bot e teste de destino. É o destino de mensagem ativo.",
+      "telegram",
+    ) +
+    mode(
+      "DESTINO",
+      "Site",
+      "Saúde do site público, commit implantado, feed e catálogo. Somente leitura.",
+      "site",
+    ) +
+    mode(
+      "DESTINO",
+      "App",
+      "Versão do app, estado do APK e saúde do feed. Somente leitura.",
+      "app",
+    ) +
+    mode(
       "MODO 02",
-      "Copiar e importar",
-      "Cole uma mensagem ou link, revise os dados e salve um rascunho pendente.",
-      "clone",
-    ) +
-    mode(
-      "MODO 03",
-      "Sob demanda",
-      "Cole um link e prepare a oferta em poucos segundos.",
-      "quick",
-    ) +
-    mode(
-      "MODO 04",
       "Filas programadas",
       "Horários, intervalos e recorrências por nicho.",
       "queues",
@@ -511,10 +538,11 @@ function modeReady(target) {
     queues = D.queues.some(function (x) {
       return x.status === "ACTIVE";
     });
-  if (target === "quick") return stores;
   if (target === "queues") return queues && groups;
-  if (target === "monitoring" || target === "clone")
+  if (target === "monitoring")
     return monitors && stores && groups && delivery;
+  if (target === "telegram") return groups && delivery;
+  if (target === "site" || target === "app") return true;
   return false;
 }
 function mode(code, title, text, target) {
@@ -1175,16 +1203,22 @@ function messageExample(title, text) {
     "</div></div>"
   );
 }
-function groups() {
+function groups(platform) {
+  var rows = platform
+    ? D.groups.filter(function (g) { return (g.platform || "WHATSAPP") === platform; })
+    : D.groups;
   return (
     section(
-      "Grupos e canais por categoria",
+      platform === "TELEGRAM" ? "Canais do Telegram por categoria"
+        : platform === "WHATSAPP" ? "Destinos do WhatsApp por categoria"
+        : "Grupos e canais por categoria",
       "Somente destinos ativos e com ID oficial entram nas filas.",
       "+ Novo destino",
       "openGroup()",
     ) +
+    (rows.length ? "" : '<div class="empty"><b>Nenhum destino ' + (platform === "TELEGRAM" ? "do Telegram" : platform === "WHATSAPP" ? "do WhatsApp" : "") + ' cadastrado</b><p>Use o botão acima para configurar.</p></div>') +
     '<div class=\"tablewrap\"><table class=\"table\"><thead><tr><th>Grupo/canal</th><th>Plataforma</th><th>Categoria</th><th>Membros</th><th>Status</th><th>Ação</th></tr></thead><tbody>' +
-    D.groups
+    rows
       .map(function (g) {
         var c = cat(g.categoryId),
           lot = Math.round(
@@ -1235,6 +1269,108 @@ function groups() {
       .join("") +
     "</tbody></table></div>"
   );
+}
+
+function telegramGroups() { return groups("TELEGRAM"); }
+function whatsappGroups() { return groups("WHATSAPP"); }
+function telegramBotsMarkup() {
+  var tg = (D.suite && D.suite.telegramConnections) || [];
+  return (tg.length
+    ? tg.map(function (x) {
+        return '<div class="integration"><div class="intlogo">TG</div><div class="grow"><b>' + esc(x.name) + '</b><div class="muted">@' + esc(x.botUsername || "bot") + " · " + esc(x.status) + " · prioridade " + x.priority + '</div></div><button class="btn secondary" data-action="toggleTelegram(\'' + x.id + "','" + (x.status === "ACTIVE" ? "PAUSED" : "ACTIVE") + '\')">' + (x.status === "ACTIVE" ? "Pausar" : "Ativar") + "</button></div>";
+      }).join("")
+    : empty("Nenhum bot conectado")) +
+    '<button class="btn csp-margin-top-12px" data-action="openTelegramConnection()">+ Conectar bot</button>' +
+    '<div class="callout csp-margin-top-14px">O bot do Telegram precisa ser administrador do grupo ou canal. Credenciais nunca aparecem novamente na tela.</div>';
+}
+function telegramBotsView() {
+  return section("Bots do Telegram", "Conexão dos bots que publicam nos canais. Pausar/ativar não envia nada.") +
+    '<div class="card">' + telegramBotsMarkup() + "</div>";
+}
+function whatsappConnectionsView() {
+  return section("Conexões do WhatsApp", "Números cadastrados e revezamento. Sem destino válido, nada é enviado.") +
+    '<div class="card">' + whatsappConnectionsMarkup() + "</div>";
+}
+// --- Destinos Site e App: somente leitura (Fases 1-2, 2026-12-26) ---
+// Dados de GET /api/admin/destinations-health (auth de membro). Campo sem
+// fonte automática chega null e é exibido como "sem fonte ainda".
+var destinationsHealthData = null, destinationsHealthError = "";
+function noSource(v) { return v == null || v === "" ? "sem fonte ainda" : v; }
+function healthRow(label, value, source) {
+  return '<div class="integration"><div class="grow"><b>' + esc(label) + '</b><div class="muted">' + esc(noSource(value)) + (source ? " · fonte: " + esc(source) : "") + "</div></div></div>";
+}
+async function loadDestinationsHealth() {
+  try {
+    var response = await fetch("/api/admin/destinations-health"), data = await response.json();
+    if (!response.ok) throw Error(data.error || "Não foi possível consultar Site/App.");
+    destinationsHealthData = data; destinationsHealthError = "";
+  } catch (error) {
+    destinationsHealthError = error.message || "Falha ao consultar Site/App.";
+  }
+  if (current === "site" || current === "app") render();
+}
+function destinationsHealthShell(title, subtitle, body) {
+  if (!destinationsHealthData && !destinationsHealthError) loadDestinationsHealth();
+  var state = destinationsHealthError
+    ? '<div class="empty" role="alert"><b>Não foi possível consultar</b><p>' + esc(destinationsHealthError) + '</p><button class="btn" data-action="loadDestinationsHealth()">Tentar novamente</button></div>'
+    : !destinationsHealthData
+      ? '<div class="empty">Consultando saúde do destino…</div>'
+      : body(destinationsHealthData);
+  return section(title, subtitle, "Atualizar", "loadDestinationsHealth()") + state +
+    '<p class="muted csp-margin-top-12px">Tela somente leitura: nada é coletado, publicado ou enviado por aqui. Coleta e publicação seguem desligadas até ordem nova.</p>';
+}
+function httpLabel(check) {
+  if (!check) return null;
+  return check.httpStatus == null
+    ? "sem resposta na checagem (" + (check.error || "erro") + ")"
+    : "HTTP " + check.httpStatus + (check.ok ? " (no ar)" : " (atenção)") + " · " + check.latencyMs + " ms";
+}
+function siteView() {
+  return destinationsHealthShell("Site — radar-promo.duckdns.org",
+    "Saúde do site público na EC2, commit implantado, feed e catálogo visível. Somente leitura.",
+    function (d) {
+      var site = d.site;
+      return '<div class="metrics">' +
+        metric("Site", site.home && site.home.ok ? "No ar" : "Verificar", httpLabel(site.home) || "sem fonte ainda") +
+        metric("Catálogo visível", site.catalogVisible, "ofertas elegíveis no feed") +
+        metric("Commit implantado", site.deployedCommit, "EC2") +
+        metric("Checado em", new Date(d.checkedAt).toLocaleString("pt-BR"), "consulta ao vivo") +
+        '</div><div class="card">' +
+        healthRow("URL", site.url, "endereço público do site") +
+        healthRow("Saúde da página inicial", httpLabel(site.home), "GET ao vivo em " + site.url + "/") +
+        healthRow("Página do app (/app)", httpLabel(site.appPage), "GET ao vivo em " + site.url + "/app") +
+        healthRow("Certificado TLS", site.tlsOkAtCheck ? "HTTPS respondeu na checagem (TLS válido no momento)" : null, "checagem ao vivo; validade do certificado: sem fonte ainda") +
+        healthRow("Validade do certificado", site.certificateValidUntil, "sem fonte ainda (fetch não expõe)") +
+        healthRow("Commit implantado (EC2)", site.deployedCommit, site.deployedCommitSource) +
+        healthRow("Feed consumido pelo site", site.feedPath, "rota pública do Radar (app-feed)") +
+        healthRow("Ofertas no feed / catálogo", String(site.feedTotal), "mesma elegibilidade do app-feed: aprovada + preço oficial ≤24h") +
+        healthRow("Visitas", site.visitors, "sem fonte ainda") +
+        healthRow("Cliques do site", site.clicks, "sem fonte ainda (clique rastreado é fase futura)") +
+        healthRow("Usuários / alertas de preço / push", site.users, "sem fonte ainda (vive no servidor do site)") +
+        "</div>";
+    });
+}
+function appView() {
+  return destinationsHealthShell("App Android — Radar Promo Ofertas",
+    "Versão, estado do APK/download e saúde do feed que o app lê. Somente leitura.",
+    function (d) {
+      var app = d.app;
+      return '<div class="metrics">' +
+        metric("Versão do app", app.version, "fonte Android") +
+        metric("APK / download", "Em breve", "sem keystore") +
+        metric("Feed do app", app.feedStatus === "live" ? "Com ofertas" : "Vazio", app.feedTotal + " oferta(s) elegível(is)") +
+        metric("Checado em", new Date(d.checkedAt).toLocaleString("pt-BR"), "consulta ao vivo") +
+        '</div><div class="card">' +
+        healthRow("Versão", app.version, app.versionSource) +
+        healthRow("APK / download", app.apkStatusLabel, "página /app do site; sem keystore ainda") +
+        healthRow("URL de download do APK", app.apkDownloadUrl, "sem fonte ainda (download não liberado)") +
+        healthRow("SHA-256 do APK", app.apkSha256, "sem fonte ainda") +
+        healthRow("Feed consumido pelo app", app.feedPath, "rota pública do Radar (app-feed)") +
+        healthRow("Estado do feed", app.feedStatus + " · total " + app.feedTotal, "mesma elegibilidade do app-feed: aprovada + preço oficial ≤24h") +
+        healthRow("Downloads / instalações", app.downloads, "sem fonte ainda") +
+        healthRow("Cliques do app", app.clicks, "sem fonte ainda (clique rastreado é fase futura)") +
+        "</div>";
+    });
 }
 function leads() {
   var unique = D.leadStats.reduce(function (s, x) {
@@ -2588,24 +2724,18 @@ function render() {
   if(globalOfferAction)globalOfferAction.hidden=current==="offers"&&selectedGroups.offers==="offers";
   var f = {
     dashboard: dashboard,
-    radar: function () {
-      return groupPage("radar");
-    },
+    radar: function () { return groupPage("radar"); },
     offers: function(){return groupPage("offers");},
-    publishing: function () {
-      return groupPage("publishing");
-    },
-    channels: function () {
-      return groupPage("channels");
-    },
-    content: function () {
-      return groupPage("content");
-    },
+    publishing: function () { return groupPage("publishing"); },
+    telegram: function () { return groupPage("telegram"); },
+    whatsapp: function () { return groupPage("whatsapp"); },
+    site: siteView,
+    app: appView,
     reports: reports,
     aiusage: aiUsageView,
-    settings: function () {
-      return groupPage("settings");
-    },
+    settings: function () { return groupPage("settings"); },
+    // Arquivo oculto (fora do menu): só por hash direto.
+    archive: function () { return groupPage("archive"); },
     templates: messageTemplatesView,
     quick: quick,
     monitoring: monitoring,
@@ -2613,8 +2743,8 @@ function render() {
   document.getElementById("content").innerHTML =
     '<section class="view on">' + f[current]() + "</section>";
   loadMarketplaceStatus();
-  if(current==='templates'||current==='settings'&&selectedGroups.settings==='templates')loadOfferBuilderSettings();
-  if(current==='settings'&&selectedGroups.settings==='scheduler')loadPublicationSchedulerSettings();
+  if(current==='templates'||current==='publishing'&&selectedGroups.publishing==='templates')loadOfferBuilderSettings();
+  if(current==='publishing'&&selectedGroups.publishing==='scheduler')loadPublicationSchedulerSettings();
   if(current==='aiusage'||(current==='settings'&&selectedGroups.settings==='aiusage'))loadAIUsage();
 }
 function catOpts() {
@@ -4173,7 +4303,10 @@ var navPaths = {
   radar:'M12 3a9 9 0 1 0 9 9 M12 7a5 5 0 1 0 5 5 M12 12l8-8',
   offers:'M3 3h7l11 11-7 7L3 10z M7 7h.01',
   publishing:'M4 4h16v16H4z M4 9h16 M8 2v4 M16 2v4 M8 13h3 M8 16h7',
-  channels:'M4 4h16v13H8l-4 4z M8 8h8 M8 12h5',
+  telegram:'M22 2 11 13 M22 2l-7 20-4-9-9-4z',
+  whatsapp:'M21 12a9 9 0 1 1-16.6 4.6L3 21l4.5-1.3A9 9 0 0 1 21 12z',
+  site:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z',
+  app:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M11 18h2',
   reports:'M4 20V10 M10 20V4 M16 20v-7 M3 21h18',
   settings:'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2'
 };
@@ -4200,13 +4333,18 @@ function menu(open){
   if(!open&&drawerReturnFocus?.isConnected){drawerReturnFocus.focus();drawerReturnFocus=null;}
 }
 function show(view){
-  if(view==='content')view='studio';
+  // Hashes antigos continuam funcionando: nada de rota quebrada.
+  var aliases={content:'studio',channels:'telegram',groups:'telegram-groups'};
+  if(aliases[view])view=aliases[view];
   var parent=Object.keys(GROUPS).find(function(key){return key!==view&&GROUPS[key].some(function(item){return item[0]===view;});});
   var target=parent||view;
-  if(!NAV.some(function(n){return n[0]===target;}))target='dashboard';
+  // "archive" é propositalmente fora do NAV (menu principal), mas acessível
+  // por hash direto; qualquer outro alvo desconhecido volta à Central.
+  if(target!=='archive'&&!NAV.some(function(n){return n[0]===target;}))target='dashboard';
   if(parent){selectedGroups[parent]=view;if(parent==="offers")selectedGroups.offerCategory=offerCategoryForView(view);}else if(GROUPS[target]){selectedGroups[target]=GROUPS[target][0][0];if(target==="offers")selectedGroups.offerCategory="catalog";}
   current=target;menu(false);nav();
-  document.getElementById('title').textContent=NAV.find(function(n){return n[0]===current;})[1];
+  var navItem=NAV.find(function(n){return n[0]===current;});
+  document.getElementById('title').textContent=navItem?navItem[1]:'Arquivo';
   render();history.replaceState(null,'','#'+(parent?view:current));
 }
 async function readJSON(path){

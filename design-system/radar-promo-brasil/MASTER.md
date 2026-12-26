@@ -23,13 +23,17 @@ A pesquisa `analytics dashboard dense` sustenta o estilo Data-Dense Dashboard. A
 
 | Área | Recursos |
 | --- | --- |
-| Central | métricas e próximos passos |
-| Radar | monitoramento, clone e criação rápida |
-| Ofertas | ofertas/cupons, Estúdio de IA, tráfego, Agente Radar Social |
-| Publicações | filas e planejamento |
-| Canais | grupos, canais e leads |
-| Relatórios | cliques, vendas e comissões |
-| Configurações | segurança, integrações, conta e vitrine |
+| Operação: Central | métricas e próximos passos |
+| Operação: Radar | monitoramento 24h |
+| Operação: Ofertas | catálogo automático (ofertas/cupons) |
+| Operação: Publicações | filas, modelos de mensagem, escalonador |
+| Canais de mensagem: Telegram | canais, bots e conexão |
+| Canais de mensagem: WhatsApp (recolhido) | destinos e conexões, sem destino válido ainda |
+| Site e App: Site | saúde/commit/feed do site público, somente leitura |
+| Site e App: App | versão/APK/feed do app Android, somente leitura |
+| Análise: Relatórios | cliques, vendas e comissões |
+| Gestão: Configurações | segurança/LGPD, integrações, consumo de IA |
+| Arquivo (oculto, só hash direto) | clone, criação rápida, curador, Estúdio IA, tráfego, Agente Social, Assistente, leads, conta/vitrine antiga |
 
 ## Interação
 

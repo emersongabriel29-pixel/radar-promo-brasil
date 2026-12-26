@@ -8,6 +8,8 @@
 
 ## Documentos vigentes
 
+- [Menu por destinos + telas Site/App somente leitura — Fases 1-2 — 26/12/2026](./MENU-DESTINOS-SITE-APP-2026-12-26.md)
+
 - [Fase G: rota pública app-feed do site/app, causa do 404 e correção — 26/12/2026](./FASE-G-APP-FEED-2026-12-26.md)
 
 - [Modelo automático de seleção e envio — decisão de Emerson, revoga trava humana da Fase 1 + Fase E canais — 26/12/2026](./MODELO-AUTOMATICO-SELECAO-2026-12-26.md)
