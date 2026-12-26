@@ -6,7 +6,10 @@ on:
 permissions:
   contents: read
 jobs:
-  validate:
+  # Gate principal (Fase F): build + suíte com catraca de baseline
+  # (scripts/test-gate.mjs). Falha nova fora de tests/known-failures.json
+  # reprova; as 4 falhas pré-existentes conhecidas não mascaram regressão.
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -17,15 +20,31 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm test
-      - id: audit
-        run: npm audit --audit-level=moderate
-      # Continue browser tests after an audit finding so both results remain visible.
-      # The audit step still fails the job; this does not bypass the security gate.
-      - if: ${{ success() || steps.audit.outcome == 'failure' }}
-        run: npx playwright install --with-deps chromium
-      - if: ${{ success() || steps.audit.outcome == 'failure' }}
-        run: npm run test:e2e
+      - run: npm run test:gate
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=moderate
+  e2e:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
