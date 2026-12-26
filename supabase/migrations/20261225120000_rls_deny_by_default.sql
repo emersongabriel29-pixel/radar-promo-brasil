@@ -1,10 +1,19 @@
 -- =====================================================================
 -- RLS deny-by-default — Radar Promo Brasil (Fase 1, Frente C, 2026-12-25)
--- STATUS: NAO APLICADO. Projeto Supabase pausado desde 2026-12-19.
+-- STATUS: APLICADO em 2026-12-26 no projeto Supabase
+-- runnmpzkomcdawwzuift (Radar Promo Brasil, sa-east-1), executado
+-- manualmente no SQL editor do painel apos reativacao do projeto
+-- (pausado desde 2026-12-19/20). Evidencias medidas apos a execucao:
+-- RLS ligado em 68/68 tabelas public; 0 tabelas public/private sem
+-- RLS; 0 policies; grants de anon/authenticated restantes apenas nos
+-- schemas internos realtime (8) e storage (32), nenhum em
+-- public/private. Contagens na mesma sessao: offers 11689,
+-- publications 16640, offer_price_history 11734, categories 22,
+-- accounts 2; offers max updated_at 2026-12-03.
 -- Nenhum deploy executa este arquivo automaticamente: nao ha config.toml,
 -- workflow de CI nem passo de deploy que rode supabase/migrations
--- (verificado em 2026-12-25). Aplicacao e manual e futura, somente apos
--- as pre-condicoes de docs/SEGURANCA-FASE1-2026-12-25.md:
+-- (verificado em 2026-12-25). Pre-condicoes originais de
+-- docs/SEGURANCA-FASE1-2026-12-25.md:
 --   1. decisao explicita de banco principal (nunca ligar
 --      supabase_db_enabled antes do roteamento completo: split-brain);
 --   2. reconciliacao de tabelas/contagens Hatchable x Supabase;
