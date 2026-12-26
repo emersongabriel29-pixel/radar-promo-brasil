@@ -8,6 +8,7 @@ import { publicationPrioritySql } from 'lib/publication-priority.js';
 import { medicationProductSql } from 'lib/product-safety.js';
 import { claimWindowSize } from 'lib/queue-core.js';
 import { runQueueWatchdog } from 'lib/queue-health.js';
+import { trackingUrl, applyTrackingToMessage, DEFAULT_ORIGIN } from 'lib/tracking-link.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -228,11 +229,14 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
       let providerAccepted=false;
       try {
         const affiliate=String(item.affiliateUrl||'').trim();
-        const baseMessage=String(item.message||'').replace(/https?:\/\/[^\s]+\/api\/r\/[0-9a-f-]+/gi,affiliate);
+        // Atribuição: enviar o link rastreável /api/r/<publicação> (registra
+        // clique por grupo/oferta e redireciona ao afiliado), nunca o direto.
+        const tracked=trackingUrl(DEFAULT_ORIGIN,item.id)||affiliate;
+        const baseMessage=applyTrackingToMessage(String(item.message||''),affiliate,tracked);
         const couponUrl=String(item.couponUrl||'').trim();
         let message=item.contentType==='MESSAGE'
           ? (item.couponCode&&couponUrl&&!baseMessage.includes(couponUrl)?baseMessage+String.fromCharCode(10,10)+'🎟️ Resgate o cupom aqui: '+couponUrl:baseMessage)
-          : formatPromo({title:item.offerTitle,source:item.source,category:item.category,currentPrice:Number(item.currentPrice)||0,originalPrice:Number(item.originalPrice)||0,affiliateUrl:affiliate,couponCode:item.couponCode,couponUrl,promoMetadata:item.promoMetadata}).message;
+          : formatPromo({title:item.offerTitle,source:item.source,category:item.category,currentPrice:Number(item.currentPrice)||0,originalPrice:Number(item.originalPrice)||0,affiliateUrl:tracked,couponCode:item.couponCode,couponUrl,promoMetadata:item.promoMetadata}).message;
         if(item.contentType!=='MESSAGE'&&String(item.source||'').toUpperCase()==='SHOPEE'){
           const signals=[];
           if(item.shopeeSales!==null&&item.shopeeSales!==undefined&&Number.isFinite(Number(item.shopeeSales)))signals.push('🔥 '+Number(item.shopeeSales).toLocaleString('pt-BR')+' vendidos');
@@ -249,7 +253,7 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
             console.warn('telegram media unavailable; using text fallback',item.id,String(mediaError?.code||'MEDIA_ERROR').slice(0,60));
           }
         }
-        const external=await sendTelegramOffer(token,{...item,imageUrl,message,affiliateUrl:affiliate});
+        const external=await sendTelegramOffer(token,{...item,imageUrl,message,affiliateUrl:tracked});
         providerAccepted=true;
         await runQuery('markPublished', "UPDATE publications SET status='PUBLISHED',published_at=now(),error_message=NULL,telegram_connection_id=$3,external_message_id=$4,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$5",[item.id,accountId,connection.id,String(external?.message_id||''),item.dispatchToken]);
         await runQuery('markConnectionHealthy', "UPDATE telegram_connections SET failure_count=0,last_seen_at=now(),status='ACTIVE',updated_at=now() WHERE id=$1 AND account_id=$2",[connection.id,accountId]);

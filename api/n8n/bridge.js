@@ -6,6 +6,7 @@ import { moneyCents } from 'lib/validation.js';
 import {offerImage} from 'lib/offer-images.js';
 import {claimNextWhatsapp,reportWhatsappConnection} from 'lib/whatsapp-rotation.js';
 import {publicationPrioritySql,discoveryPriorityJoin} from 'lib/publication-priority.js';
+import {trackingUrl,applyTrackingToMessage,DEFAULT_ORIGIN} from 'lib/tracking-link.js';
 
 export const access='public';
 export const methods=['POST'];
@@ -45,7 +46,7 @@ async function pull(body,eventId,accountId){
   const claimedItems=[];
   for(const item of r.rows){
     const claimed=await claimNextWhatsapp(item.id,accountId);
-    if(claimed){const trackingUrl=String(item.affiliateUrl||'').trim(),originalAffiliate=String(item.affiliateUrl||'').trim(),storefrontUrl=(await db.query('SELECT collshp_url FROM storefront_settings WHERE account_id=$1',[accountId])).rows[0]?.collshp_url||'',baseMessage=String(item.message||'').replace(/https?:\/\/[^\s]+\/api\/r\/[0-9a-f-]+/gi,originalAffiliate),baseMessageTracked=originalAffiliate?baseMessage.split(originalAffiliate).join(trackingUrl):baseMessage,message=storefrontUrl&&!baseMessageTracked.includes(storefrontUrl)?baseMessageTracked+String.fromCharCode(10,10)+'Veja mais ofertas na minha vitrine: '+storefrontUrl:baseMessageTracked;claimedItems.push({...item,...claimed,affiliateUrl:originalAffiliate,message,imageUrl:item.contentType==='MESSAGE'?null:await offerImage({...item,imageUrl:item.imageUrl||item.offerImageUrl},{publicAccess:true}),attempts:item.attempts+1,deliveryContract:'rpb.v2'});}
+    if(claimed){const originalAffiliate=String(item.affiliateUrl||'').trim(),trackedUrl=trackingUrl(DEFAULT_ORIGIN,item.id)||originalAffiliate,storefrontUrl=(await db.query('SELECT collshp_url FROM storefront_settings WHERE account_id=$1',[accountId])).rows[0]?.collshp_url||'',baseMessage=String(item.message||''),baseMessageTracked=applyTrackingToMessage(baseMessage,originalAffiliate,trackedUrl),message=storefrontUrl&&!baseMessageTracked.includes(storefrontUrl)?baseMessageTracked+String.fromCharCode(10,10)+'Veja mais ofertas na minha vitrine: '+storefrontUrl:baseMessageTracked;claimedItems.push({...item,...claimed,affiliateUrl:originalAffiliate,message,imageUrl:item.contentType==='MESSAGE'?null:await offerImage({...item,imageUrl:item.imageUrl||item.offerImageUrl},{publicAccess:true}),attempts:item.attempts+1,deliveryContract:'rpb.v2'});}
   }
   return {items:claimedItems};
 }

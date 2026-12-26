@@ -6,6 +6,7 @@ import { fingerprint, offerScore } from 'lib/automation.js';
 import { classifyProduct } from 'lib/category-classifier.js';
 // API catalog items are not filtered by product category.
 import { formatPromo } from 'lib/promo-message.js';
+import { isRetryableShopeeErrorCode, shopeeRetryDelay } from 'lib/shopee-api-errors.js';
 
 export const access = 'member';
 export const methods = ['GET', 'POST'];
@@ -35,7 +36,7 @@ async function getCredentials(accountId) {
   return { credentials: JSON.parse(new TextDecoder().decode(plain)), status: row.status };
 }
 
-async function signedRequest(credentials, payload) {
+async function signedRequest(credentials, payload, attempt = 0) {
   const appId = clean(credentials.appId, 200);
   const secret = clean(credentials.apiSecret, 4096);
   if (!appId || !secret) throw Object.assign(new Error('Cadastre App ID e App Secret emitidos pela Open API de Afiliados Shopee.'), { status: 412 });
@@ -57,6 +58,13 @@ async function signedRequest(credentials, payload) {
   try { result = raw ? JSON.parse(raw) : {}; } catch { throw Object.assign(new Error('A API Shopee retornou uma resposta não JSON.'), { status: 502 }); }
   if (!response.ok || (Array.isArray(result.errors) && result.errors.length)) {
     const apiCode = clean(result?.errors?.[0]?.extensions?.code || result?.errors?.[0]?.extensions?.message || '', 60);
+    // 10000 (System Error) e 10030 são transitórios no provedor: uma única
+    // repetição limitada, mesma política do job (lib/shopee-api-errors.js).
+    // Evidência 2026-12-25/26: 10000 num dia, VALIDATED no seguinte, mesma credencial.
+    if (isRetryableShopeeErrorCode(apiCode, attempt)) {
+      await new Promise(resolve => setTimeout(resolve, shopeeRetryDelay(attempt)));
+      return signedRequest(credentials, payload, attempt + 1);
+    }
     const apiPath = Array.isArray(result?.errors?.[0]?.path) ? result.errors[0].path.join('.') : '';
     throw Object.assign(new Error('A Shopee recusou a operação (HTTP ' + response.status + (apiCode ? ', código ' + apiCode : '') + (apiPath ? ', campo ' + apiPath : '') + '). Detalhe: ' + clean(result?.errors?.[0]?.message || 'Confira permissões e parâmetros da Open API.', 220)), { status: 502 });
   }

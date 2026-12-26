@@ -63,7 +63,8 @@ export default async function(req,res){
    });
   }
   const base=(catalog.body?.results||[]).slice(0,20);
-  const results=base.map(product=>({...cleanResult(product),itemId:''}));
+  const results=base.map(product=>({...cleanResult(product),itemId:'',priceStatus:'CATALOG_WITHOUT_PRICE',priceSource:null}));
+  let linkedItemsDenied=false;
   // Enriquece no máximo 3 produtos por chamada e sequencialmente para evitar rate limit.
   for(let i=0;i<Math.min(3,base.length);i++){
    const product=base[i],productId=String(product.id||''),item=results[i];
@@ -86,11 +87,11 @@ export default async function(req,res){
        if(listing.status<200||listing.status>=300)continue;
        const d=listing.body||{},price=d.price;
        if(price==null||!Number.isFinite(Number(price)))continue;
-       best={...best,itemId:String(d.id||itemId),price:Number(price),availableQuantity:Number.isFinite(Number(d.available_quantity))?Number(d.available_quantity):best.availableQuantity,productUrl:String(d.permalink||best.productUrl),imageUrl:String(d.thumbnail||d.pictures?.[0]?.secure_url||d.pictures?.[0]?.url||best.imageUrl||'').replace('http://','https://'),condition:String(d.condition||best.condition),title:String(d.title||best.title)};
+       best={...best,itemId:String(d.id||itemId),price:Number(price),priceStatus:'OFFICIAL_LISTING_PRICE',priceSource:'/items/'+String(d.id||itemId),availableQuantity:Number.isFinite(Number(d.available_quantity))?Number(d.available_quantity):best.availableQuantity,productUrl:String(d.permalink||best.productUrl),imageUrl:String(d.thumbnail||d.pictures?.[0]?.secure_url||d.pictures?.[0]?.url||best.imageUrl||'').replace('http://','https://'),condition:String(d.condition||best.condition),title:String(d.title||best.title)};
        break;
       }catch(e){console.error('meli/products linked item lookup',JSON.stringify({id:itemId,status:Number(e?.status)||0,code:String(e?.code||'').slice(0,40)}))}
      }
-    }else{console.error('meli/products linked items',JSON.stringify({id:productId,status:linked.status,code:String(linked.body?.error||linked.body?.code||'').slice(0,60),message:String(linked.body?.message||'').slice(0,140)}))}
+    }else{if(linked.status===403)linkedItemsDenied=true;console.error('meli/products linked items',JSON.stringify({id:productId,status:linked.status,code:String(linked.body?.error||linked.body?.code||'').slice(0,60),message:String(linked.body?.message||'').slice(0,140)}))}
    }catch(e){console.error('meli/products linked items error',JSON.stringify({id:productId,status:Number(e?.status)||0,code:String(e?.code||'').slice(0,40)}))}
    results[i]={...best,canPrepareDraft:Boolean(Number(best.price)>0&&String(best.itemId||'').startsWith('MLB')&&Number.isFinite(Number(best.availableQuantity))&&Number(best.availableQuantity)>0&&best.imageUrl&&best.productUrl),safeToAutoPublish:false};
   }
@@ -100,6 +101,12 @@ export default async function(req,res){
    listingSearchAvailable:false,
    notice:'A busca geral de anúncios retornou 403 nesta conexão. Estes são resultados de catálogo para descoberta, não anúncios confirmados. Abra o produto, escolha um anúncio individual e gere o link pelo portal oficial de afiliados. Preço, estoque e comissão precisam ser conferidos antes de cadastrar.',
    affiliatePortalUrl:'https://www.mercadolivre.com.br/l/afiliados-gerar-link',
+   // Caminho oficial de preço de anúncio (evidência 2026-12-26): catálogo
+   // (/products/search, /products/{id}) não traz preço/buy_box_winner nesta
+   // conexão e /products/{id}/items + /sites/MLB/search retornam 403
+   // PA_UNAUTHORIZED_RESULT_FROM_POLICIES. Preço oficial só via anúncio
+   // individual /items/{MLB...} a partir de link/ID fornecido (acima).
+   pricePath:{catalogHasPrice:false,linkedItemsDenied,listingSearchDenied:true,officialListingPriceRoute:'/items/{itemId} via link ou ID MLB do anúncio',affiliateLinkRoute:'portal oficial de afiliados (sem endpoint público de geração)'},
    results
   });
  }catch(e){

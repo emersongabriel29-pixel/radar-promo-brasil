@@ -4,6 +4,7 @@ import { publicationPrioritySql, discoveryPriorityJoin } from 'lib/publication-p
 import { sendWhatsAppChannelText } from 'lib/whatsapp-channel.js';
 import { cacheOfferImage } from 'lib/offer-images.js';
 import { formatPromo } from 'lib/promo-message.js';
+import { trackingUrl, applyTrackingToMessage } from 'lib/tracking-link.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -40,13 +41,14 @@ export default async function(req, res) {
     processed++;
     try {
       const originalLink = String(item.affiliateUrl || '').trim();
+      const trackedLink = trackingUrl(origin, item.id) || originalLink;
       let message = item.contentType === 'MESSAGE' ? String(item.message || '').trim() : formatPromo({
         title: item.offerTitle, source: item.source, category: item.category,
         currentPrice: Number(item.currentPrice) || 0, originalPrice: Number(item.originalPrice) || 0,
-        affiliateUrl: originalLink, couponCode: item.couponCode, couponUrl: item.couponUrl, promoMetadata: item.promoMetadata
+        affiliateUrl: trackedLink, couponCode: item.couponCode, couponUrl: item.couponUrl, promoMetadata: item.promoMetadata
       }).message;
       if (item.contentType === 'MESSAGE' && originalLink) {
-        message = message.replace(/https?:\/\/[^\s]+\/api\/r\/[0-9a-f-]+/gi, originalLink);
+        message = applyTrackingToMessage(message, originalLink, trackedLink);
       }
       const couponUrl = String(item.couponUrl || '').trim();
       if (item.couponCode && couponUrl && !message.includes(couponUrl)) {
