@@ -21,6 +21,7 @@ import {
   buildSequenceResetSql,
   buildSequenceStateSql,
   checkpointOf,
+  checksumBatchSizeOf,
   compareTableState,
   isAllowedRunId,
   validateMigrationConfig
@@ -78,12 +79,13 @@ async function readSideSchema(db, tableNames, side) {
   const columnsResult = await db.query(
     buildSchemaColumnsSql(tableNames, { schema: side === 'source' ? 'current' : 'public' })
   );
-  const byTable = new Map(tableNames.map(name => [name, { exists: false, columns: [], primaryKey: [] }]));
+  const byTable = new Map(tableNames.map(name => [name, { exists: false, columns: [], primaryKey: [], columnTypes: {} }]));
   for (const row of columnsResult.rows || []) {
     const entry = byTable.get(row.table_name);
     if (!entry) continue;
     entry.exists = true;
     entry.columns.push(row.column_name);
+    entry.columnTypes[row.column_name] = row.udt_name;
   }
   if (side === 'dest') {
     const pkResult = await db.query(buildSchemaPrimaryKeysSql(tableNames));
@@ -122,14 +124,39 @@ async function readSideChecksums(db, schemaByTable, side, errors) {
       errors.push({ side, table: name, phase: 'checksum-skipped-missing-columns', missingColumns: missing });
       continue;
     }
+    // Lotes ordenados pela PK (COLLATE "C" nas chaves textuais): tabelas
+    // grandes (affiliate_discovery_items/snapshots) nao estouram o
+    // statement timeout de uma varredura unica. O checksum final e a
+    // concatenacao dos checksums dos lotes, identica nos dois lados se
+    // conteudo e contagem forem iguais.
+    const batchSize = checksumBatchSizeOf(name);
+    const batchChecksums = [];
+    let scanned = 0;
     try {
-      const result = await db.query(
-        buildChecksumSql(name, MIGRATION_TABLES[name], { schema: side === 'source' ? 'current' : 'public' })
-      );
-      entry.checksum = result.rows?.[0]?.checksum || null;
-      if (entry.count === undefined) entry.count = Number(result.rows?.[0]?.row_count);
+      for (let offset = 0; ; offset += batchSize) {
+        const result = await db.query(buildChecksumSql(name, MIGRATION_TABLES[name], {
+          schema: side === 'source' ? 'current' : 'public',
+          columnTypes: entry.columnTypes,
+          limit: batchSize,
+          offset
+        }));
+        const batchRows = Number(result.rows?.[0]?.row_count || 0);
+        batchChecksums.push(result.rows?.[0]?.checksum || null);
+        scanned += batchRows;
+        if (batchRows < batchSize) break;
+      }
+      entry.checksum = batchChecksums.join(':');
+      entry.checksumBatches = batchChecksums.length;
+      if (entry.count === undefined) entry.count = scanned;
     } catch (error) {
-      errors.push({ side, table: name, phase: 'checksum', code: String(error?.code || 'CHECKSUM_FAILED') });
+      entry.checksum = null;
+      entry.checksumBatches = batchChecksums.length;
+      errors.push({
+        side, table: name, phase: 'checksum',
+        offset: batchChecksums.length * batchSize,
+        code: String(error?.code || 'CHECKSUM_FAILED'),
+        message: String(error?.message || '').slice(0, 300)
+      });
     }
   }
 }
@@ -145,7 +172,7 @@ async function dryRun(body, runId) {
       sides[side] = await readSideSchema(db, tableNames, side);
     } catch (error) {
       errors.push({ side, phase: 'schema', code: String(error?.code || 'SCHEMA_READ_FAILED') });
-      sides[side] = new Map(tableNames.map(name => [name, { exists: false, columns: [], primaryKey: [] }]));
+      sides[side] = new Map(tableNames.map(name => [name, { exists: false, columns: [], primaryKey: [], columnTypes: {} }]));
       continue;
     }
     try {
@@ -211,6 +238,7 @@ async function dryRun(body, runId) {
         destMissing: tables.filter(table => !table.dest.exists).map(table => table.table),
         sourceMissing: tables.filter(table => !table.source.exists).map(table => table.table),
         schemaMismatch: tables.filter(table => !table.schemaMatch).map(table => table.table),
+        typeMismatch: tables.filter(table => table.typeMismatches.length).map(table => table.table),
         countMismatch: tables.filter(table => !table.countMatch).map(table => table.table),
         checksumMismatch: withChecksum
           ? tables.filter(table => !table.checksumMatch).map(table => table.table)

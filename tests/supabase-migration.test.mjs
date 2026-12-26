@@ -12,6 +12,7 @@ import {
   MIGRATION_TABLE_ORDER,
   buildBatchSql,
   buildChecksumSql,
+  checksumBatchSizeOf,
   buildCountsSql,
   buildSchemaColumnsSql,
   buildSequenceResetSql,
@@ -53,8 +54,10 @@ test('unknown tables are rejected', () => {
 });
 
 test('all migration columns are represented in the allowlist', () => {
-  assert.equal(MIGRATION_TABLES.offers.columns.length, 41);
-  assert.ok(MIGRATION_TABLES.offers.columns.includes('sub_id'));
+  // offers.sub_id (migration 048) nao existe em nenhum dos dois bancos
+  // (dry-run ao vivo 2026-12-26): fora da allowlist desde a Frente F.
+  assert.equal(MIGRATION_TABLES.offers.columns.length, 40);
+  assert.ok(!MIGRATION_TABLES.offers.columns.includes('sub_id'));
   assert.equal(MIGRATION_TABLES.affiliate_discovery_items.columns.length, 26);
   assert.ok(MAX_PAYLOAD_BYTES > 0 && MAX_PAYLOAD_BYTES < 1_000_000);
 });
@@ -144,16 +147,43 @@ test('BIGSERIAL sequences are named for post-load reset', () => {
   assert.throws(() => buildSequenceStateSql(['accounts']), /MIGRATION_NO_SEQUENCES/);
 });
 
-test('dry-run SQL is read-only and side-aware', () => {
+test('dry-run SQL is read-only, side-aware and set_config-free', () => {
   for (const name of MIGRATION_TABLE_ORDER) {
-    const checksum = buildChecksumSql(name);
+    const config = MIGRATION_TABLES[name];
+    const columnTypes = Object.fromEntries(config.columns.map(column => [column, 'text']));
+    const checksum = buildChecksumSql(name, config, { columnTypes });
     assert.doesNotMatch(checksum, /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE)\b/i, name);
-    assert.match(checksum, /set_config\('TimeZone', 'UTC', true\)/, name);
+    // Gateway do Hatchable bloqueia set_config (Frente E): nunca gerar.
+    assert.doesNotMatch(checksum, /set_config/, name);
     assert.match(checksum, /jsonb_build_object\(/, name);
-    for (const column of MIGRATION_TABLES[name].columns) {
-      assert.ok(checksum.includes(`'${column}', t."${column}"`), `${name}.${column}`);
+    for (const column of config.columns) {
+      assert.ok(checksum.includes(`'${column}', t."${column}"::text`), `${name}.${column}`);
     }
+    // Sem tipos reais o checksum nao e comparavel: falha fechado.
+    assert.throws(() => buildChecksumSql(name), /MIGRATION_CHECKSUM_TYPES_REQUIRED/, name);
   }
+  // Normalizacao por tipo: timestamptz em UTC explicito, numeric sem
+  // escala, json canonicalizado, chave textual com COLLATE "C".
+  const offersTypes = Object.fromEntries(MIGRATION_TABLES.offers.columns.map(column => [column, 'text']));
+  offersTypes.created_at = 'timestamptz';
+  offersTypes.classification_confidence = 'numeric';
+  offersTypes.classification_tags = 'jsonb';
+  const offersChecksum = buildChecksumSql('offers', MIGRATION_TABLES.offers, {
+    schema: 'current', columnTypes: offersTypes, limit: 20000, offset: 40000
+  });
+  assert.match(offersChecksum, /to_char\(t\."created_at" AT TIME ZONE 'UTC'/);
+  assert.match(offersChecksum, /trim_scale\(t\."classification_confidence"\)::text/);
+  assert.match(offersChecksum, /'classification_tags', t\."classification_tags"::text/);
+  assert.match(offersChecksum, /ORDER BY k0 COLLATE "C"/);
+  assert.match(offersChecksum, /ORDER BY t\."id" COLLATE "C" LIMIT 20000 OFFSET 40000/);
+  assert.match(offersChecksum, /FROM "offers" t /);
+  assert.throws(
+    () => buildChecksumSql('offers', MIGRATION_TABLES.offers, { columnTypes: offersTypes, limit: 0 }),
+    /MIGRATION_CHECKSUM_LIMIT_INVALID/
+  );
+  assert.equal(checksumBatchSizeOf('affiliate_discovery_items'), 5000);
+  assert.equal(checksumBatchSizeOf('affiliate_discovery_snapshots'), 20000);
+  assert.equal(checksumBatchSizeOf('offers'), 20000);
   assert.match(buildCountsSql(['accounts'], { schema: 'current' }), /FROM "accounts"$/);
   assert.match(buildCountsSql(['accounts']), /FROM public\."accounts"$/);
   assert.match(buildSchemaColumnsSql(['accounts'], { schema: 'current' }), /current_schema\(\)/);
@@ -176,6 +206,14 @@ test('compareTableState flags missing dest table, drift and sync', () => {
   assert.equal(synced.checksumMatch, true);
   assert.equal(synced.inSync, true);
   assert.equal(synced.readyToCopy, true);
+
+  const typeDrift = compareTableState('monitors',
+    { ...source, columnTypes: { id: 'text', created_at: 'timestamptz' } },
+    { ...source, columnTypes: { id: 'text', created_at: 'timestamp' } });
+  assert.deepEqual(typeDrift.typeMismatches,
+    [{ column: 'created_at', source: 'timestamptz', dest: 'timestamp' }]);
+  assert.equal(typeDrift.schemaMatch, false);
+  assert.equal(typeDrift.inSync, false);
 
   const drift = compareTableState('monitors', source, {
     exists: true,
@@ -227,7 +265,7 @@ test('upsert + checkpoint + checksum + sequence reset rodam em Postgres real (PG
   const db = new PGlite();
   const config = MIGRATION_TABLES.click_events;
   const columnDefs = config.columns
-    .map(column => `"${column}" ${column === 'id' ? 'BIGSERIAL PRIMARY KEY' : 'TEXT'}`)
+    .map(column => `"${column}" ${column === 'id' ? 'BIGSERIAL PRIMARY KEY' : column === 'occurred_at' ? 'TIMESTAMPTZ' : 'TEXT'}`)
     .join(', ');
   await db.exec(`
     CREATE SCHEMA private;
@@ -238,7 +276,7 @@ test('upsert + checkpoint + checksum + sequence reset rodam em Postgres real (PG
     CREATE TABLE public.click_events (${columnDefs});
   `);
   const payload = JSON.stringify([
-    { id: 10, account_id: 'a1', publication_id: 'p1', offer_id: 'o1', group_id: 'g1', marketplace: 'shopee', occurred_at: null },
+    { id: 10, account_id: 'a1', publication_id: 'p1', offer_id: 'o1', group_id: 'g1', marketplace: 'shopee', occurred_at: '2026-12-26T19:39:17.123456-03:00' },
     { id: 20, account_id: 'a1', publication_id: 'p2', offer_id: 'o2', group_id: 'g1', marketplace: 'meli', occurred_at: null }
   ]);
   const batchSql = buildBatchSql('click_events');
@@ -250,22 +288,30 @@ test('upsert + checkpoint + checksum + sequence reset rodam em Postgres real (PG
   assert.equal(Number(result.rows[0].affected_rows), 0);
   // Linha alterada na fonte: atualiza so ela.
   const changed = JSON.stringify([
-    { id: 10, account_id: 'a1', publication_id: 'p1', offer_id: 'o1', group_id: 'g1', marketplace: 'amazon', occurred_at: null },
+    { id: 10, account_id: 'a1', publication_id: 'p1', offer_id: 'o1', group_id: 'g1', marketplace: 'amazon', occurred_at: '2026-12-26T19:39:17.123456-03:00' },
     { id: 20, account_id: 'a1', publication_id: 'p2', offer_id: 'o2', group_id: 'g1', marketplace: 'meli', occurred_at: null }
   ]);
   result = await db.query(batchSql, [changed, 'supabase-corte-20261226-pass1', 'click_events', 0, 2]);
   assert.equal(Number(result.rows[0].affected_rows), 1);
   assert.equal(Number(result.rows[0].inserted_rows), 0);
 
-  // Checksum igual nos dois fusos de sessao e sensivel a mudanca de dado.
+  // Checksum igual nos dois fusos de sessao (timestamptz real, sem
+  // set_config) e sensivel a mudanca de dado e de instante.
+  const clickTypes = Object.fromEntries(config.columns.map(column =>
+    [column, column === 'id' ? 'int8' : column === 'occurred_at' ? 'timestamptz' : 'text']));
   await db.exec("SET TimeZone = 'America/Sao_Paulo'");
-  const checksumA = (await db.query(buildChecksumSql('click_events'))).rows[0];
+  const checksumA = (await db.query(buildChecksumSql('click_events', config, { columnTypes: clickTypes }))).rows[0];
   await db.exec("SET TimeZone = 'Asia/Tokyo'");
-  const checksumB = (await db.query(buildChecksumSql('click_events'))).rows[0];
+  const checksumB = (await db.query(buildChecksumSql('click_events', config, { columnTypes: clickTypes }))).rows[0];
   assert.equal(checksumA.checksum, checksumB.checksum);
   assert.equal(Number(checksumA.row_count), 2);
-  await db.exec("UPDATE public.click_events SET marketplace = 'outro' WHERE id = 20");
-  const checksumC = (await db.query(buildChecksumSql('click_events'))).rows[0];
+  // Lotes de 1 linha concatenados sao deterministicos e cobrem as 2 linhas.
+  const batch1 = (await db.query(buildChecksumSql('click_events', config, { columnTypes: clickTypes, limit: 1, offset: 0 }))).rows[0];
+  const batch2 = (await db.query(buildChecksumSql('click_events', config, { columnTypes: clickTypes, limit: 1, offset: 1 }))).rows[0];
+  assert.equal(Number(batch1.row_count) + Number(batch2.row_count), 2);
+  assert.notEqual(batch1.checksum, batch2.checksum);
+  await db.exec("UPDATE public.click_events SET occurred_at = occurred_at + interval '1 second' WHERE id = 10");
+  const checksumC = (await db.query(buildChecksumSql('click_events', config, { columnTypes: clickTypes }))).rows[0];
   assert.notEqual(checksumC.checksum, checksumA.checksum);
 
   // Sequence atras dos ids copiados -> reset para MAX(id).

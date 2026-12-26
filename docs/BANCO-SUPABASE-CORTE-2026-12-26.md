@@ -224,3 +224,67 @@ pode estourar a cota na cópia completa. O migrador não apaga nada em
 nenhum lado; expurgo/retenção é decisão separada de Emerson, e o
 dry-run (contagens dos dois lados) é a medição para decidir.
 Rollback: reverter o commit local; nenhum banco foi alterado.
+
+## Frente F — checksum sem set_config + validação de conteúdo (2026-12-26)
+
+Base: GitHub main `475f531`, Hatchable v700 live, flags desligadas,
+banco ativo Hatchable. Dry-run ao vivo da Frente E: 68 tabelas nos dois
+lados, PKs batem, destino 362.312 × fonte 364.821 linhas, divergentes
+só `offer_price_history` (-2.502), `marketplace_api_audit` (-4),
+`operational_backups` (-2) e `security_events` (-1). Checksums da
+fonte falharam: o gateway do Hatchable bloqueia `set_config`.
+
+Correções (sem copiar dado, sem ligar flag, sem expurgar/publicar):
+
+- `buildChecksumSql` não usa mais `set_config('TimeZone','UTC')`. Cada
+  coluna é normalizada para texto pelo tipo real lido de
+  `information_schema` (`udt_name`, os dois lados): `timestamptz` via
+  `to_char(col AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
+  (instante em UTC, independe do fuso da sessão; `infinity` vira texto
+  explícito porque `to_char` devolveria NULL), `timestamp`/`date`/`time`
+  com formato fixo, `timetz` convertido a UTC, `numeric` com
+  `trim_scale`, `json` canonicalizado via `::jsonb`, demais tipos
+  `::text`. Sem os tipos a função falha fechado
+  (`MIGRATION_CHECKSUM_TYPES_REQUIRED`) em vez de gerar checksum não
+  comparável. Linha = md5 do `jsonb_build_object` de textos (NULL, ''
+  e 'null' distintos), agregado na ordem da PK com `COLLATE "C"` nas
+  chaves textuais (ordenação não depende da collation de cada banco).
+- Checksum em lotes ordenados pela PK (`limit`/`offset`): padrão
+  20.000 linhas/lote, `affiliate_discovery_items` 5.000 (raw_data
+  jsonb grande), `affiliate_discovery_snapshots` 20.000. O checksum da
+  tabela é a concatenação dos checksums dos lotes; erro de lote é
+  reportado com offset/código/mensagem e a tabela fica não comparável,
+  sem derrubar o dry-run.
+- `offers.sub_id` removida da allowlist (offers 41 → 40 colunas): o
+  dry-run provou que a coluna não existe em nenhum dos dois bancos;
+  mantê-la quebrava checksum e o `DO UPDATE` do upsert. Se um dia a
+  migration 048 for aplicada nos dois lados, ela volta à allowlist.
+- Dry-run passa a reportar `typeMismatches` por tabela (tipo da mesma
+  coluna diferente entre fonte e destino) e `summary.typeMismatch`;
+  divergência de tipo tira a tabela de `schemaMatch`/`inSync`.
+
+Como as 3 flags são ligadas de fato (investigação, nada ligado):
+`hatchable.toml` declara `supabase_db_enabled`,
+`supabase_cutover_approved` e `supabase_routing_complete` como
+`[[config]]` com `default = false`. O `config.get` do SDK devolve o
+valor salvo pelo dono na aba Configure/Setup do console Hatchable; sem
+valor salvo, vale o `default` do toml. Em 2026-12-26 nenhum valor
+salvo das três existe (não aparecem nos `env_vars` do projeto; só os
+13 segredos), ou seja, vale `false`/`false`/`false` e o adaptador
+`lib/radar-db.js` mantém Hatchable. Não há ferramenta MCP para salvar
+config: ligar é ação do Emerson no console. Passo exato do corte
+(quando ele decidir, após cópia + dry-run final `inSync` nas 68):
+console Hatchable → projeto Radar Promo Brasil → Configure/Setup →
+salvar as três flags como verdadeiras (`true`) juntas → conferir
+`GET /api/admin/db-provider-health` retornando `provider: SUPABASE`
+(o adaptador relê as flags a cada query, com cache de decisão de 5s
+por isolate; sem redeploy). Rollback: salvar qualquer uma das três
+como falsa (ideal: as três) no mesmo lugar → provider volta a
+HATCHABLE em até ~5s por isolate; só é rollback limpo se nenhuma
+escrita nova tiver ido ao Supabase — depois da primeira escrita, exige
+reconciliação reversa (passo 7 do roteiro). Editar o `default` no
+toml + deploy também ligaria, mas é o caminho errado: mistura código
+com decisão operacional e o rollback viraria outro deploy.
+
+Rollback desta frente: reverter o commit nos dois ambientes conferindo
+hashes; nenhum dado foi copiado ou alterado.
