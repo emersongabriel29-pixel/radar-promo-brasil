@@ -8,9 +8,9 @@ Painel privado para organizar ofertas afiliadas, gerar conteúdo com fatos verif
 
 Sete áreas: Central, Radar, Ofertas, Publicações, Canais, Relatórios e Configurações. Estúdio de IA, tráfego e Agente Radar Social ficam nas abas de Ofertas. A skill UI/UX Pro Max está incluída em `.codex/skills/ui-ux-pro-max/`, com versão e licença preservadas; seu sistema visual adaptado está em `design-system/radar-promo-brasil/MASTER.md`.
 
-O fluxo de entrega é oferta validada → aprovação → destino oficial ativo → fila e janela → conector → confirmação oficial. Uma tentativa com resultado incerto fica em `WAITING_CONFIRMATION`, exigindo conferência no destino antes de qualquer reenvio.
+O fluxo de entrega é oferta validada → seleção/aprovação automática por ranking dentro do freio da fila (modelo automático de Emerson, 2026-12-26, sem aprovação humana; humano é override) → destino oficial ativo → fila e janela → conector → confirmação oficial. Uma tentativa com resultado incerto fica em `WAITING_CONFIRMATION`, exigindo conferência no destino antes de qualquer reenvio.
 
-Imagens enviadas guardam a chave do arquivo e renovam a URL de acesso na leitura/entrega. Tokens de bot e Meta são vinculados a uma conta. Regras de autopilot começam pausadas com score 85, desconto 15%, limite de cinco publicações por dia e cooldown de 120 minutos.
+Imagens enviadas guardam a chave do arquivo e renovam a URL de acesso na leitura/entrega. Tokens de bot e Meta são vinculados a uma conta. Regras de autopilot começam pausadas e sem limiar comercial: score/desconto são sinais de ordenação (ranking composto), sem score mínimo, desconto mínimo, limite diário comercial nem cooldown comercial; o único limite é o freio de profundidade da fila (56/destino, 672 total).
 
 ## Executar e verificar
 

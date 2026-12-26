@@ -9,7 +9,7 @@ Ordem literal de Emerson em 2026-12-25 às 21:41: "48 horas as ofertas devem ser
 - O snapshot diário (`DAILY_SNAPSHOT`, `verified_at` NULL) **não** conta como revalidação oficial e nunca renova o prazo.
 - Exclusão = expiração registrada e reversível: `status='ARCHIVED'` + marcador `EXPIRADA_48H_SEM_PRECO_OFICIAL@<timestamp UTC> prev_status=<anterior> ref=<referência>` anexado a `classification_reason` (texto original preservado). **Sem DELETE físico**; histórico de preços e publicações permanecem.
 - Publicações ainda na fila (`READY`/`RETRY`/`SCHEDULED`) de ofertas expiradas são canceladas (`CANCELLED` + marcador em `error_message`).
-- Reativação: oferta expirada só volta a `APPROVED`/`PUBLISHED`/`SCHEDULED` com nova revalidação oficial ≤48h **e** aprovação humana explícita (gate no PUT autenticado de `api/data.js`, HTTP 412 sem preço oficial fresco). `canEnterOfferFlow` rejeita `ARCHIVED`/`EXPIRED`. Publicação continua exigindo preço oficial ≤24h + aprovação humana (Fase 1).
+- Reativação (atualizado 26/12/2026, modelo automático): oferta expirada volta automaticamente pelo ranking se houver nova revalidação oficial ≤24h batendo com o preço, ou por override humano no PUT de `api/data.js` com revalidação ≤48h (HTTP 412 sem preço oficial fresco). Publicação continua exigindo preço oficial ≤24h + oferta aprovada (automática por ranking ou override). Ver MODELO-AUTOMATICO-SELECAO-2026-12-26.md.
 
 ## Implementação
 
@@ -26,4 +26,4 @@ Antes: `APPROVED` 2.502 + `PENDING` 2 ativas, nenhuma com preço oficial ≤48h 
 
 ## Rollback
 
-Reversível por oferta: voltar `status` ao `prev_status` do marcador (só faz sentido após nova revalidação oficial + aprovação humana). Desligar o job: comentar o `[[cron]]` em `hatchable.toml` nos dois ambientes (GitHub + Hatchable) e redeployar.
+Reversível por oferta: voltar `status` ao `prev_status` do marcador (só faz sentido após nova revalidação oficial). Desligar o job: comentar o `[[cron]]` em `hatchable.toml` nos dois ambientes (GitHub + Hatchable) e redeployar.

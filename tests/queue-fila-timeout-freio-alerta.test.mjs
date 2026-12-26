@@ -47,7 +47,7 @@ test('freio: teto total bloqueia mesmo com destino livre', () => {
   assert.equal(plan.byReason.QUEUE_FULL_TOTAL, 1);
 });
 
-test('freio: prioriza válida mais recente (aprovada + oficial ≤24h), depois prioridade/recência', () => {
+test('freio: prioriza preço oficial ≤24h, depois ranking composto/recência', () => {
   const stale = cand(1, 'g1', { tier: 2, priority: 99, offerCreatedAt: '2026-12-25T21:00:00Z' });
   const validOld = cand(2, 'g1', { tier: 0, priority: 10, offerCreatedAt: '2026-12-25T10:00:00Z' });
   const validNew = cand(3, 'g1', { tier: 0, priority: 10, offerCreatedAt: '2026-12-25T21:30:00Z' });
@@ -57,12 +57,12 @@ test('freio: prioriza válida mais recente (aprovada + oficial ≤24h), depois p
   assert.equal(plan.blocked[0].offer_id, 'offer-1');
 });
 
-test('tier: aprovação humana + preço oficial ≤24h; snapshot/vencido não é tier 0', () => {
+test('tier (modelo automático): só preço oficial ≤24h decide; sem tier aguardando humano', () => {
   assert.equal(candidateTier({ offerStatus: 'APPROVED', officialVerifiedAt: '2026-12-25T21:00:00Z' }, NOW), 0);
+  assert.equal(candidateTier({ offerStatus: 'PENDING', officialVerifiedAt: '2026-12-25T21:00:00Z' }, NOW), 0);
+  assert.equal(candidateTier({ offerStatus: 'NEEDS_REVIEW', officialVerifiedAt: '2026-12-25T21:00:00Z' }, NOW), 0);
   assert.equal(candidateTier({ offerStatus: 'APPROVED', officialVerifiedAt: '2026-12-24T21:00:00Z' }, NOW), 1);
-  assert.equal(candidateTier({ offerStatus: 'APPROVED', officialVerifiedAt: null }, NOW), 1);
-  assert.equal(candidateTier({ offerStatus: 'PENDING', officialVerifiedAt: '2026-12-25T21:00:00Z' }, NOW), 2);
-  assert.equal(candidateTier({ offerStatus: 'NEEDS_REVIEW', officialVerifiedAt: '2026-12-25T21:00:00Z' }, NOW), 2);
+  assert.equal(candidateTier({ offerStatus: 'PENDING', officialVerifiedAt: null }, NOW), 1);
 });
 
 test('freio é idempotente e deduplica por chave oferta+destino', () => {

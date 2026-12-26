@@ -16,11 +16,11 @@ export default async function handler(req, res) {
     WHERE COALESCE(s.enabled,false)=true AND o.imported_by='CHROME_EXTENSION' AND o.status='PENDING'
       AND NULLIF(trim(o.title),'') IS NOT NULL AND o.current_price>0
       AND NULLIF(trim(o.affiliate_url),'') LIKE 'https://%'
-      AND COALESCE(o.classification_reason,'') NOT LIKE '%AUTO_VALIDATED_AWAITING_HUMAN_APPROVAL%'
+      AND COALESCE(o.classification_reason,'') NOT LIKE '%AUTO_VALIDATED%'
     ORDER BY o.created_at ASC LIMIT 100
   `)).rows;
 
-  const result={ok:true,scanned:rows.length,approved:0,validated:0,awaitingHumanApproval:0,blocked:0,deferred:0,queued:0,failed:0,accounts:0};
+  const result={ok:true,scanned:rows.length,approved:0,validated:0,autoValidated:0,awaitingHumanApproval:0,blocked:0,deferred:0,queued:0,failed:0,accounts:0};
   if (!rows.length) return res.json({...result,idle:true,reason:'NO_VERIFIED_EXTENSION_OFFERS'});
 
   const eligible=[];
@@ -34,14 +34,14 @@ export default async function handler(req, res) {
     eligible.push({id:o.id,account_id:o.account_id,current_price:current,original_price:original});
   }
 
-  // Fase 1 (2026-12-25): valida tecnicamente o lote verificado em um único
-  // UPDATE, mas NÃO aprova: a oferta segue PENDING aguardando aprovação
-  // humana explícita (antes este job marcava status='APPROVED' direto).
+  // Modelo automático (2026-12-26): valida tecnicamente o lote verificado
+  // em um único UPDATE; a aprovação é automática por ranking dentro do
+  // freio, no enqueueMatches abaixo (não aprova tudo direto).
   let validatedRows=[];
   if(eligible.length){
     const updated=await db.query(`
       UPDATE offers o SET validation_status='VALIDATED',
-        classification_reason=COALESCE(NULLIF(o.classification_reason,'')||'; ','')||'AUTO_VALIDATED_AWAITING_HUMAN_APPROVAL: Fluxo Master: identidade, preço atual e link afiliado válidos; aguardando aprovação humana.',
+        classification_reason=COALESCE(NULLIF(o.classification_reason,'')||'; ','')||'AUTO_VALIDATED: Fluxo Master: identidade, preço atual e link afiliado válidos; seleção automática por ranking.',
         updated_at=now()
       FROM jsonb_to_recordset($1::jsonb) AS x(id text,account_id text,current_price numeric,original_price numeric)
       WHERE o.id=x.id AND o.account_id=x.account_id AND o.status='PENDING'
@@ -53,7 +53,7 @@ export default async function handler(req, res) {
   }
 
   result.validated=validatedRows.length;
-  result.awaitingHumanApproval=validatedRows.length;
+  result.autoValidated=validatedRows.length;
   const readyAccounts=[...new Set(validatedRows.map(o=>o.account_id))];
   result.accounts=readyAccounts.length;
   for(const accountId of readyAccounts){

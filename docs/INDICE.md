@@ -8,6 +8,8 @@
 
 ## Documentos vigentes
 
+- [Modelo automático de seleção e envio — decisão de Emerson, revoga trava humana da Fase 1 + Fase E canais — 26/12/2026](./MODELO-AUTOMATICO-SELECAO-2026-12-26.md)
+
 - [Regra das 48 horas: expiração automática de ofertas sem preço oficial — 25/12/2026](./REGRA-48H-EXPIRACAO-OFERTAS-2026-12-25.md)
 - [Fila de publicações: timeout, freio e alerta — 25/12/2026](./FILA-TIMEOUT-FREIO-ALERTA-2026-12-25.md)
 - [Banco/Supabase e limites gratuitos — Fases B+C, fonte única Hatchable e corte preparado — 26/12/2026](./BANCO-SUPABASE-CORTE-2026-12-26.md)

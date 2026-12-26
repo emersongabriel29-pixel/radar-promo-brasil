@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { eligiblePublication, claimStatements } from '../lib/delivery.js';
 
-// Fase 1 segura (2026-12-25): master_v1 não contorna aprovação humana nem
-// preço oficial ≤24h. Estes testes travam o contrato SQL de elegibilidade
-// usado por todos os claims (Telegram, WhatsApp, hourly, n8n).
+// Modelo automático (Emerson, 2026-12-26): master_v1 não contorna a
+// aprovação (automática por ranking dentro do freio, ou override humano)
+// nem o preço oficial ≤24h. Contrato SQL de todos os claims.
 const autopilot = readFileSync(new URL('../lib/autopilot.js', import.meta.url), 'utf8');
 const telegramJob = readFileSync(new URL('../api/jobs/telegram.js', import.meta.url), 'utf8');
 
@@ -52,9 +52,11 @@ test('claim (Telegram e WhatsApp) herda os gates de aprovação e preço oficial
   }
 });
 
-test('autopilot enfileira para revisão sem marcar a oferta como READY/publicável', () => {
+test('autopilot aprova automaticamente quem cabe no freio, sem marcar READY', () => {
   assert.doesNotMatch(autopilot, /UPDATE offers SET status='READY'/);
   assert.match(autopilot, /eligibility_policy_version:'master_v1'/);
+  assert.match(autopilot, /AUTO_APPROVED_RANKING_V1|AUTO_APPROVAL_MARKER/);
+  assert.match(autopilot, /publicationPrioritySql/);
 });
 
 test('job do Telegram só promove legacy→master_v1 de oferta aprovada e não altera o status dela', () => {

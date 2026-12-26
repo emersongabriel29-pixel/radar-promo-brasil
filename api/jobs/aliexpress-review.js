@@ -18,16 +18,17 @@ const isHttps = value => {
 };
 
 /**
- * Automated quality gate for AliExpress drafts.
- * Fase 1 (2026-12-25): valida tecnicamente (validation_status='VALIDATED') e
- * deixa a oferta PENDING aguardando aprovação humana explícita — nunca marca
- * status='APPROVED' automaticamente.
+ * Validação técnica de ofertas AliExpress (elegibilidade factual apenas).
+ * Modelo automático (Emerson, 2026-12-26): sem gate de desconto mínimo
+ * (o antigo desconto <10% → revisão humana contrariava a Regra Master e
+ * foi removido); desconto é sinal de ranking. Quem aprova é o ranking
+ * composto dentro do freio, em enqueueMatches.
  */
 export default async function handler(req, res) {
   const rows = (await db.query(
-    "SELECT id,account_id,title,original_price,current_price,discount_percent,affiliate_url,image_url,product_url,status,classification_reason FROM offers WHERE source='ALIEXPRESS' AND status='PENDING' AND COALESCE(classification_reason,'')<>'MEDICATION_PUBLICATION_EXCLUDED' AND COALESCE(classification_reason,'') NOT LIKE '%AUTO_VALIDATED_AWAITING_HUMAN_APPROVAL%' AND COALESCE(validation_status,'') IN ('PENDING','PENDING_REVIEW','VALIDATED','NEEDS_REVIEW','') ORDER BY COALESCE(radar_score,score,0) DESC, score DESC, created_at ASC LIMIT 30"
+    "SELECT id,account_id,title,original_price,current_price,discount_percent,affiliate_url,image_url,product_url,status,classification_reason FROM offers WHERE source='ALIEXPRESS' AND status='PENDING' AND COALESCE(classification_reason,'')<>'MEDICATION_PUBLICATION_EXCLUDED' AND COALESCE(classification_reason,'') NOT LIKE '%AUTO_VALIDATED%' AND COALESCE(validation_status,'') IN ('PENDING','PENDING_REVIEW','VALIDATED','NEEDS_REVIEW','') ORDER BY COALESCE(radar_score,score,0) DESC, score DESC, created_at ASC LIMIT 30"
   )).rows;
-  const result = { ok: true, scanned: rows.length, validated: 0, approved: 0, awaitingHumanApproval: 0, needsReview: 0, medicationExcluded: 0, providerRestricted: 0, rejected: 0, unchanged: 0, failed: 0, publicationTriggered: false, queued: 0, telegramQueued: 0, whatsappQueued: 0, messagesSent: 0 };
+  const result = { ok: true, scanned: rows.length, validated: 0, approved: 0, autoValidated: 0, awaitingHumanApproval: 0, needsReview: 0, medicationExcluded: 0, providerRestricted: 0, rejected: 0, unchanged: 0, failed: 0, publicationTriggered: false, queued: 0, telegramQueued: 0, whatsappQueued: 0, messagesSent: 0 };
   const validatedAccounts = new Set();
   for (const offer of rows) {
     try {
@@ -45,7 +46,6 @@ export default async function handler(req, res) {
       else if (isAdultProduct({title:offer.title,productUrl:offer.product_url})) reason = 'RESTRICAO_EXTERNA_ALIEXPRESS_ADULT_ADVERTISING';
       else if (!isHttps(offer.affiliate_url) || !isAliExpressUrl(offer.product_url)) reason = 'Link de afiliado ou produto AliExpress ausente/inválido';
       else if (!Number.isSafeInteger(current) || current <= 0) reason = 'Preço atual ausente ou inválido';
-      else if (discount < 10) reason = 'Desconto inferior a 10%; requer revisão humana';
       if (reason) {
         await db.query(
           reason === 'RESTRICAO_EXTERNA_ALIEXPRESS_ADULT_ADVERTISING'
@@ -58,14 +58,14 @@ export default async function handler(req, res) {
         continue;
       }
       const score = offerScore({ title: offer.title, currentPrice: Math.round(current), originalPrice: Math.round(original) });
-      // Fase 1: sem status='APPROVED' automático; fica PENDING para revisão
-      // humana, com o marcador abaixo para não ser reprocessada a cada ciclo.
+      // Valida tecnicamente; a aprovação automática por ranking acontece
+      // no enqueueMatches abaixo. Marcador evita reprocessar a cada ciclo.
       await db.query(
         "UPDATE offers SET validation_status='VALIDATED',discount_percent=$1,score=COALESCE(radar_score,$2),radar_score=COALESCE(radar_score,$2),classification_reason=COALESCE(NULLIF(classification_reason,'')||'; ','')||$3,updated_at=now() WHERE id=$4 AND account_id=$5 AND status='PENDING'",
-        [discount, score, 'AUTO_VALIDATED_AWAITING_HUMAN_APPROVAL: requisitos automáticos validados; aguardando aprovação humana.', offer.id, offer.account_id]
+        [discount, score, 'AUTO_VALIDATED: requisitos factuais validados; seleção automática por ranking.', offer.id, offer.account_id]
       );
       result.validated++;
-      result.awaitingHumanApproval++;
+      result.autoValidated++;
       validatedAccounts.add(offer.account_id);
     } catch (error) {
       result.failed++;

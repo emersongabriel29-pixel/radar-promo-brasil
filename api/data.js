@@ -99,7 +99,7 @@ export default async function(req,res){
       if(!found||!group)return res.status(400).json({error:'Oferta ou grupo não pertence à sua conta.'});
       if(found.category_id&&group.category_id&&found.category_id!==group.category_id)return res.status(409).json({error:'A categoria da oferta não corresponde à categoria deste grupo. Escolha um destino compatível ou um grupo geral.'});
       if(!['APPROVED','PUBLISHED'].includes(found.status))return res.status(412).json({error:'Aprove a oferta antes de preparar o envio.'});
-      const verifiedPrice=(await db.query("SELECT ph.id FROM offer_price_history ph JOIN offers o ON o.id=ph.offer_id AND o.account_id=ph.account_id WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type='OFFICIAL_API' AND ph.verified_at>now()-interval '24 hours' AND ph.original_price IS NOT NULL AND ph.price=o.current_price AND ph.original_price=o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id AND ph2.source_type='OFFICIAL_API') LIMIT 1",[a.id,offerId])).rows[0];
+      const verifiedPrice=(await db.query("SELECT ph.id FROM offer_price_history ph JOIN offers o ON o.id=ph.offer_id AND o.account_id=ph.account_id WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type='OFFICIAL_API' AND ph.verified_at>now()-interval '24 hours' AND ph.price=o.current_price AND ph.original_price IS NOT DISTINCT FROM o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id AND ph2.source_type='OFFICIAL_API') LIMIT 1",[a.id,offerId])).rows[0];
       if(!verifiedPrice)return res.status(412).json({error:'Envio bloqueado: o preço atual e o preço original precisam ser confirmados pela API oficial nas últimas 24 horas e corresponder aos valores da oferta.'});
       if(b.scheduledAt&&!Number.isFinite(Date.parse(b.scheduledAt)))return res.status(400).json({error:'Data de agendamento inválida.'});
       if(group.platform==='WHATSAPP'&&group.destinationType!=='GROUP')return res.status(412).json({error:'Este conector ainda não tem suporte verificado para canais ou comunidades WhatsApp.'});
@@ -140,9 +140,10 @@ export default async function(req,res){
       if(!table||!allowed[entity]?.includes(status))return res.status(400).json({error:'Status ou ação inválida.'});
       if(entity==='schedule'){const changed=await setScheduleStatus(a.id,item,status);return res.json({ok:true,...changed});}
       if(entity==='offer'&&['APPROVED','PUBLISHED','SCHEDULED'].includes(status)){
-        // Regra das 48 horas (2026-12-25): oferta expirada (ARCHIVED) só
-        // volta ao catálogo com nova revalidação de preço oficial ≤48h
-        // além desta aprovação humana explícita. Snapshot diário não conta.
+        // Regra das 48 horas: oferta expirada (ARCHIVED) volta por override
+        // humano só com nova revalidação de preço oficial ≤48h (snapshot
+        // diário não conta); automaticamente, volta com revalidação ≤24h
+        // batendo com o preço, pelo ranking (lib/autopilot.js).
         const currentState=(await db.query('SELECT status FROM offers WHERE id=$1 AND account_id=$2',[item,a.id])).rows[0];
         if(!currentState)return res.status(404).json({error:'Oferta não encontrada.'});
         if(String(currentState.status||'').toUpperCase()==='ARCHIVED'){
@@ -154,7 +155,9 @@ export default async function(req,res){
         const currentOffer=(await db.query('SELECT classification_status FROM offers WHERE id=$1 AND account_id=$2',[item,a.id])).rows[0];
         if(!currentOffer)return res.status(404).json({error:'Oferta não encontrada.'});
         const selectedCategory=txt(b.categoryId,80);
-        if(String(currentOffer.classification_status||'').toUpperCase()==='REVIEW'&&!selectedCategory)return res.status(412).json({error:'A classificação exige revisão. Escolha a categoria correta antes de aprovar.'});
+        // Modelo automático (2026-12-26): classificação REVIEW sem categoria
+        // escolhida não bloqueia a aprovação (override humano); categoria
+        // informada continua sendo aplicada como MANUAL abaixo.
         if(selectedCategory){
           if(!(await categoryOk(selectedCategory,a.id)))return res.status(400).json({error:'Categoria inválida.'});
           await db.query("UPDATE offers SET category_id=$1,classification_status='MANUAL',classification_confidence=1,classification_reason='manual_category_override',updated_at=now() WHERE id=$2 AND account_id=$3",[selectedCategory,item,a.id]);

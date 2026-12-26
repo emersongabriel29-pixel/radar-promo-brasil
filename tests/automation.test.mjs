@@ -115,15 +115,16 @@ test('bloqueia link inseguro na mensagem',()=>{
 });
 
 
-test('AliExpress valida tecnicamente sem aprovar (Fase 1) e deixa baixa qualidade para revisão humana', async () => {
+test('AliExpress valida tecnicamente sem gate de desconto (modelo automático)', async () => {
   const { readFile } = await import('node:fs/promises');
   const review = await readFile(new URL('../api/jobs/aliexpress-review.js', import.meta.url), 'utf8');
   const ingestion = await readFile(new URL('../api/jobs/aliexpress.js', import.meta.url), 'utf8');
   assert.doesNotMatch(review, /UPDATE offers SET status='APPROVED'/);
   assert.match(review, /UPDATE offers SET validation_status='VALIDATED'/);
-  assert.match(review, /AUTO_VALIDATED_AWAITING_HUMAN_APPROVAL/);
+  assert.match(review, /AUTO_VALIDATED:/);
+  assert.doesNotMatch(review, /AWAITING_HUMAN/);
   assert.match(review, /validation_status='NEEDS_REVIEW'/);
-  assert.match(review, /discount < 10/);
+  assert.doesNotMatch(review, /discount < 10/);
   assert.match(review, /isMedicationProduct/);
   assert.match(ingestion, /LOW_COMMISSION/);
   assert.match(ingestion, /LOW_RATING/);
@@ -134,7 +135,8 @@ test('AliExpress auto-publication queue is source-isolated and does not enqueue 
   const review = await readFile(new URL('../api/jobs/aliexpress-review.js', import.meta.url), 'utf8');
   const autopilot = await readFile(new URL('../lib/autopilot.js', import.meta.url), 'utf8');
   assert.match(review, /enqueueMatches\(accountId, '', \{ source: 'ALIEXPRESS' \}\)/);
-  assert.match(autopilot, /AND \(\$2='' OR source=\$2\) AND \(\$2<>'ALIEXPRESS' OR validation_status='VALIDATED'\)/);
+  assert.match(autopilot, /AND \(\$2='' OR o\.source=\$2\)/);
+  assert.doesNotMatch(autopilot, /validation_status='VALIDATED'\) AND/);
   assert.match(autopilot, /evaluateMatches\(accountId, options\?\.source \|\| '', options\)/);
   assert.match(autopilot, /if \(scoreUpdates\.length && options\?\.dryRun !== true\) \{/);
   assert.match(autopilot, /export async function evaluateMatches\(accountId, sourceFilter = '', options = \{\}\)/);

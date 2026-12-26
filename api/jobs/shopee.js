@@ -512,9 +512,9 @@ export default async function handler(req,res) {
         const originalPrice = null;
         const discount = 0;
         const promo = formatPromo({title,source:'SHOPEE',category:category?.name||'',currentPrice,originalPrice:0,affiliateUrl:trackedAffiliateUrl,imageUrl});
-        // Fase 1 (2026-12-25): oferta Shopee nasce PENDING (revisão humana);
-        // validation_status='VALIDATED' é só a validação técnica da API oficial
-        // e não aprova publicação. Antes nascia APPROVED direto.
+        // Modelo automático (2026-12-26): oferta Shopee nasce PENDING e a
+        // aprovação é automática por ranking dentro do freio (enqueueMatches)
+        // com preço oficial ≤24h; VALIDATED é só validação técnica.
         const offerId = crypto.randomUUID();
         const inserted = await db.query("INSERT INTO offers(id,account_id,title,source,original_price,current_price,category_id,affiliate_url,image_url,product_url,coupon_url,coupon_code,discount_percent,score,status,message,fingerprint,validation_status,imported_by,storefront_visible) VALUES($1,$2,$3,'SHOPEE',$4,$5,$6,$7,$8,$9,NULL,NULL,$10,$11,$14,$12,$13,$15,$16,false) ON CONFLICT DO NOTHING RETURNING id",[offerId,row.account_id,title,originalPrice,currentPrice,category?.id||null,trackedAffiliateUrl,imageUrl,productUrl,discount,score,promo.message,fp,'PENDING',adultReviewRequired?'NEEDS_REVIEW':'VALIDATED',adultReviewRequired?'SEX_SHOP_MANUAL_REVIEW':'AUTO']);
         if (!inserted.rows.length) {

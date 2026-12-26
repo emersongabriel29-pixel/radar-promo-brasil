@@ -7,6 +7,7 @@ import { eligiblePublication, deferUnsentPublications } from 'lib/delivery.js';
 import { publicationPrioritySql } from 'lib/publication-priority.js';
 import { medicationProductSql } from 'lib/product-safety.js';
 import { claimWindowSize } from 'lib/queue-core.js';
+import { classifyTelegramDeliveryError, TELEGRAM_MAX_ATTEMPTS } from 'lib/telegram-core.js';
 import { runQueueWatchdog } from 'lib/queue-health.js';
 import { trackingUrl, applyTrackingToMessage, DEFAULT_ORIGIN } from 'lib/tracking-link.js';
 
@@ -55,8 +56,8 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
     catch (error) { if (error && typeof error === 'object') error.schedulerStage = stage; throw error; }
   };
   const config = settings.source_config && typeof settings.source_config === 'object' ? settings.source_config : {};
-  // Fase 1 segura (2026-12-25): promover legacy→master_v1 não pode furar
-  // aprovação humana nem preço oficial ≤24h (gates em lib/delivery.js, para
+  // Promover legacy→master_v1 não pode furar aprovação (automática por
+  // ranking ou override) nem preço oficial ≤24h (gates em lib/delivery.js, para
   // todas as políticas). Só promove publicação cuja oferta já está
   // APPROVED/PUBLISHED e nunca altera o status da oferta (antes marcava
   // PENDING/NEEDS_REVIEW/APPROVED como READY, apagando a aprovação).
@@ -270,12 +271,26 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000}={
           result.failed++;sent=true;break;
         }
         if(String(error?.code||'').startsWith('MEDIA_')) break;
+        // Fase E: erro permanente de destino não degrada o bot nem
+        // recircula: FAILED com motivo de roteamento, sem failure_count.
+        const permanent=classifyTelegramDeliveryError(error);
+        if(permanent.permanentDestination){
+          await runQuery('markDestinationFailed', "UPDATE publications SET status='FAILED',error_message=$3,telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",[item.id,accountId,permanent.reason+': '+lastError,item.dispatchToken]);
+          result.failed++;sent=true;break;
+        }
         await runQuery('markConnectionFailure', "UPDATE telegram_connections SET failure_count=failure_count+1,status=CASE WHEN failure_count+1>=3 THEN 'DEGRADED' ELSE status END,updated_at=now() WHERE id=$1 AND account_id=$2",[connection.id,accountId]);
       }
     }
     if(!sent){
-      const retrySeconds=deliveryBackoffSeconds(item.attempts,lastFailure?.retryAfterSeconds);
-      await runQuery('markRetryOrFailed', "UPDATE publications SET status='RETRY',error_message=$3,next_attempt_at=now()+($4::text||' seconds')::interval,telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$5",[item.id,accountId,lastError,retrySeconds,item.dispatchToken]);
+      // Fase E: teto de tentativas — attempts já inclui o claim atual
+      // (item.attempts é o valor pré-claim). Esgotou: FAILED (DLQ lógica),
+      // sem recircular para sempre.
+      if(Number(item.attempts||0)+1>=TELEGRAM_MAX_ATTEMPTS){
+        await runQuery('markAttemptsExhausted', "UPDATE publications SET status='FAILED',error_message=$3,telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",[item.id,accountId,'MAX_ATTEMPTS_EXHAUSTED: '+lastError,item.dispatchToken]);
+      }else{
+        const retrySeconds=deliveryBackoffSeconds(item.attempts,lastFailure?.retryAfterSeconds);
+        await runQuery('markRetryOrFailed', "UPDATE publications SET status='RETRY',error_message=$3,next_attempt_at=now()+($4::text||' seconds')::interval,telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$5",[item.id,accountId,lastError,retrySeconds,item.dispatchToken]);
+      }
       result.failed++;
     }
     // Telegram groups are rate-limited to roughly 20 messages/minute; keep a 3.1s gap per message.

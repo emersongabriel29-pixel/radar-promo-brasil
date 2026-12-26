@@ -48,7 +48,8 @@ export default async function(req, res) {
   if (action === 'PUBLISH') return res.json({ action, ...await enqueueMatches(account.id, String(b.offer_id || b.offerId || '').trim()) });
   if (action && action !== 'CREATE') return res.status(400).json({ error: 'Ação inválida.' });
   const name = String(b.name || '').trim().slice(0, 120), categoryId = b.category_id || b.categoryId || null;
-  const minScore=Number(b.min_score??85), minDiscount=Number(b.min_discount??15), maxDaily=Number(b.max_publications_per_day??2147483647), cooldown=Number(b.cooldown_minutes??0), maxPrice=moneyCents(b.max_price,{optional:true,cents:true});
+  // Modelo automático: sem limiar comercial (campos legados informativos, padrão 0).
+  const minScore=Number(b.min_score??0), minDiscount=Number(b.min_discount??0), maxDaily=Number(b.max_publications_per_day??2147483647), cooldown=Number(b.cooldown_minutes??0), maxPrice=moneyCents(b.max_price,{optional:true,cents:true});
   if (!name || !Number.isInteger(minScore) || minScore<0 || minScore>100 || !Number.isInteger(minDiscount) || minDiscount<0 || minDiscount>100 || !Number.isSafeInteger(maxDaily) || maxDaily<1 || !Number.isInteger(cooldown) || cooldown<0 || cooldown>10080 || (maxPrice!==null&&(!Number.isSafeInteger(maxPrice)||maxPrice<=0))) return res.status(400).json({ error: 'Confira nome, limites, preço e intervalo da regra.' });
   if(categoryId && !(await db.query('SELECT id FROM categories WHERE id=$1 AND account_id=$2',[categoryId,account.id])).rows.length) return res.status(400).json({error:'Categoria não pertence à conta.'});
   const id=crypto.randomUUID();

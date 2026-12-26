@@ -336,7 +336,7 @@ export default async function handler(req, res) {
           }
           else skipped.push({ id: clean(product.id, 120), reason: 'Duplicada; não foi inserida novamente.' });
         }
-        return res.json({ ok: true, imported: imported.length, skipped: skipped.length, items: imported, skippedItems: skipped, autopilotTriggered: false, publicationTriggered: false, note: 'Produtos importados como rascunhos para revisão humana. Preço e link foram verificados na API oficial; nenhuma oferta foi aprovada para publicação nem foi disparado o piloto automático.' });
+        return res.json({ ok: true, imported: imported.length, skipped: skipped.length, items: imported, skippedItems: skipped, autopilotTriggered: false, publicationTriggered: false, note: 'Produtos importados como PENDING com preço oficial verificado; a seleção/aprovação automática por ranking acontece no próximo ciclo do autopilot (modelo automático, 2026-12-26).' });
       }
       return res.status(400).json({ error: 'Ação não suportada. Use validate ou import_products.' });
     }
