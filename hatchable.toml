@@ -415,14 +415,14 @@ name = "radar_shopee_max_per_round"
 required = false
 default = "10"
 description = "Máximo de ofertas Shopee processadas/importadas por rodada de coleta ou importação manual."
-# Backup diário restaurável + limites (frente B, 2026-12-26) — PREPARADO,
-# NÃO ATIVADO. Descomentar somente com ordem explícita de Emerson, na mesma
-# tarefa da sincronização GitHub <-> Hatchable. Cadência horária (mínimo do
-# plano Free) para retomar o backup v3 em partes do checkpoint; backup novo
-# só nasce 1x/dia por conta. Retenção/expurgo só em preview no job.
-# [[cron]]
-# path = "/api/jobs/backup-daily"
-# schedule = "47 * * * *"
+# Backup diário restaurável + limites (frente B, 2026-12-26) — ATIVADO
+# por ordem explícita de Emerson em 2026-12-26, com sincronização
+# GitHub <-> Hatchable. Cadência horária (mínimo do plano Free) para
+# retomar o backup v3 em partes do checkpoint; backup novo só nasce
+# 1x/dia por conta. Retenção/expurgo só em preview no job.
+[[cron]]
+path = "/api/jobs/backup-daily"
+schedule = "47 * * * *"
 
 [[config]]
 name = "radar_db_table_limit"

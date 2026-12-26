@@ -2,9 +2,9 @@ import { runDailyBackup } from 'lib/backups.js';
 import { getStorageQuota, retentionPreview } from 'lib/data-limits.js';
 
 // Backup diário restaurável + limites gratuitos (frente B, 2026-12-26).
-// PREPARADO, NÃO ATIVADO: o [[cron]] correspondente em hatchable.toml está
-// comentado ("backup-daily", 47 * * * * UTC) e só deve ser descomentado com
-// ordem explícita, junto da sincronização GitHub ↔ Hatchable. A cadência
+// ATIVADO por ordem explícita de Emerson em 2026-12-26: o [[cron]] em
+// hatchable.toml ("backup-daily", 47 * * * * UTC) está ativo, sincronizado
+// GitHub ↔ Hatchable. A cadência
 // horária existe para retomar backups grandes do checkpoint (formato v3 em
 // partes); o backup novo só nasce uma vez por dia por conta. Retenção de
 // dados e expurgo de backups antigos rodam só em preview aqui. Não coleta,
