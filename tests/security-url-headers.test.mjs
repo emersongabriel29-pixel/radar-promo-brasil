@@ -84,8 +84,10 @@ test('headers de página: CSP compatível + report-only estrita, sem X-Frame-Opt
   // Embed da Hatchable preservado; XFO SAMEORIGIN quebraria o embed.
   assert.match(headers['Content-Security-Policy'], /frame-ancestors 'self' https:\/\/hatchable\.com https:\/\/\*\.hatchable\.com/);
   assert.equal(headers['X-Frame-Options'], undefined);
-  // Compatível hoje (inline existe), estrita só em report-only.
-  assert.match(PAGE_CONTENT_SECURITY_POLICY, /script-src 'self' 'unsafe-inline'/);
+  // Fase F: CSP estrita aplicável — script sem unsafe-inline (hashes),
+  // report-only mede a próxima meta (style-src-attr 'none').
+  assert.doesNotMatch(PAGE_CONTENT_SECURITY_POLICY, /script-src[^;]*unsafe-inline/);
+  assert.match(PAGE_CONTENT_SECURITY_POLICY, /script-src 'self' 'sha256-/);
   assert.doesNotMatch(PAGE_CSP_REPORT_ONLY, /unsafe-inline/);
   assert.match(PAGE_CSP_REPORT_ONLY, /script-src-attr 'none'/);
   assert.match(PAGE_CSP_REPORT_ONLY, /style-src-attr 'none'/);

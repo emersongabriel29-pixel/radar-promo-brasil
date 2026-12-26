@@ -1,9 +1,12 @@
 import { db,storage } from 'hatchable';
+import {createKeyedRateLimiter,enforcePublicRateLimit} from 'lib/security.js';
+const limiter=createKeyedRateLimiter({windowMs:60_000,max:240});
 
 export const access='public';
 export const methods=['GET'];
 
 export default async function(req,res){
+  if(!enforcePublicRateLimit(limiter,req,res))return;
   const id=String(req.params.id||'').trim();
   if(!id)return res.status(404).send('Arquivo não encontrado.');
   const row=(await db.query(

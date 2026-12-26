@@ -1,6 +1,8 @@
 import { db, storage } from 'hatchable';
 import { config } from 'hatchable';
 import { publicFeedImages } from 'lib/feed-images.js';
+import { createKeyedRateLimiter, enforcePublicRateLimit } from 'lib/security.js';
+const limiter = createKeyedRateLimiter({ windowMs: 60_000, max: 120 });
 
 export const access = 'public';
 export const methods = ['GET'];
@@ -16,6 +18,7 @@ async function sameSecret(a, b) {
 }
 
 export default async function(req, res) {
+  if (!enforcePublicRateLimit(limiter, req, res)) return;
   const expected = await config.get('RADAR_OFFERS_FEED_TOKEN');
   if (!expected) return res.status(503).json({ error: 'Feed externo ainda não configurado.', code: 'FEED_NOT_CONFIGURED' });
   const auth = String(req.headers.authorization || '');

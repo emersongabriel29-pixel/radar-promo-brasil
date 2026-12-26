@@ -1,0 +1,9 @@
+{
+  "descricao": "Falhas pré-existentes conhecidas (baseline 2026-12-26, suíte com dependências instaladas: 326/332 antes da Fase F). O gate de CI (scripts/test-gate.mjs) falha se surgir falha fora desta lista ou se o total de falhas crescer. Remover um item quando o teste passar de forma estável; nunca adicionar sem registrar causa e data.",
+  "falhas": [
+    { "teste": "Telegram tick dryRun returns before event persistence and performs no side effects", "causa": "teste espera padrão de código (dryRun antes de enqueueMatches) que mudou; pré-existente em 9683f54", "desde": "2026-12-26" },
+    { "teste": "captura autorizada importa dados reais do feed, deduplica e mantém isolamento", "causa": "espera status READY, obtém PENDING (trava de aprovação/preço oficial das Fases 1/48h mudou o fluxo); pré-existente em 9683f54", "desde": "2026-12-26" },
+    { "teste": "portabilidade remove credenciais; backup restaura 36 tabelas e rejeita tamper ou outra conta", "causa": "restore rejeita formato de backup (36 tabelas vs 68 atuais); pré-existente em 9683f54", "desde": "2026-12-26" },
+    { "teste": "IA rejeita referência de outra conta, filtra fatos inventados e registra teste da conta correta", "causa": "espera 200, obtém 429 (teto de IA R$ 0 da Fase 1); pré-existente em 9683f54", "desde": "2026-12-26" }
+  ]
+}

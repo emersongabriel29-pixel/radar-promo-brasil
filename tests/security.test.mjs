@@ -73,7 +73,10 @@ test('cabeçalhos de segurança são aplicados', () => {
   assert.match(response.headers['Content-Security-Policy'],/script-src-attr 'none'/);
   assert.doesNotMatch(response.headers['Content-Security-Policy'],/script-src[^;]*unsafe-inline/);
   assert.equal(response.headers['Content-Security-Policy'].includes("connect-src 'self'"),true);
-  assert.match(response.headers['Content-Security-Policy'],/style-src-attr 'none'/);
+  // Fase F: style-src-attr mantém unsafe-inline (style="" gerado pelo painel);
+  // script e style element são estritos. Ver lib/security.js.
+  assert.match(response.headers['Content-Security-Policy'],/style-src-attr 'unsafe-inline'/);
+  assert.match(response.headers['Content-Security-Policy'],/style-src-elem 'self'/);
 });
 
 test('arte de promoção usa CSS externo compatível com a CSP restritiva', () => {
@@ -119,12 +122,14 @@ test('páginas públicas usam assets externos compatíveis com a CSP', () => {
   assert.ok(storefrontJs.includes("protocol"));
 });
 
-test('CSP não habilita unsafe-inline em scripts ou estilos', () => {
+test('CSP não habilita unsafe-inline em scripts nem em elementos de estilo', () => {
   const response = { headers: {}, setHeader(key, value) { this.headers[key] = value; } };
   applySecurityHeaders(response, { production: true });
   const csp = response.headers['Content-Security-Policy'];
   assert.doesNotMatch(csp, /script-src[^;]*unsafe-inline/i);
-  assert.doesNotMatch(csp, /style-src[^;]*unsafe-inline/i);
+  assert.doesNotMatch(csp, /style-src-elem[^;]*unsafe-inline/i);
+  // Único resíduo: atributo style="" (não executa script), documentado.
+  assert.match(csp, /style-src-attr 'unsafe-inline'/);
 });
 
 

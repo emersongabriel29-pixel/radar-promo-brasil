@@ -1,3 +1,4 @@
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/share-sw.js").catch(()=>{});
 (()=>{const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),status=$('status');let previewRequest=0;
 const safeUrl=v=>{try{const u=new URL(String(v??''),location.origin);if(u.username||u.password)return '';if(u.protocol==='https:')return u.href;if(u.origin===location.origin&&(u.protocol==='http:'||u.protocol==='blob:'))return u.href;return '';}catch{return '';}};
 const TOKEN_KEY='rpb_android_share_token',SESSION_KEY='rpb_android_share_token';

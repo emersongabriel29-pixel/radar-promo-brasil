@@ -1,4 +1,6 @@
 import { config, db } from 'hatchable';
+import { createKeyedRateLimiter, enforcePublicRateLimit } from 'lib/security.js';
+const limiter = createKeyedRateLimiter({ windowMs: 60_000, max: 300 });
 
 export const access = 'public';
 export const methods = ['GET', 'POST'];
@@ -82,6 +84,7 @@ function normalize(input, applicationId) {
 }
 
 export default async function(req, res) {
+  if (!enforcePublicRateLimit(limiter, req, res)) return;
   if (req.method === 'GET') {
     return res.status(200).json({
       ok: true,

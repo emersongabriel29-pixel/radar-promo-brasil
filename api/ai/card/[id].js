@@ -1,10 +1,13 @@
 import { db } from 'lib/radar-db.js';
+import {createKeyedRateLimiter,enforcePublicRateLimit} from 'lib/security.js';
+const limiter=createKeyedRateLimiter({windowMs:60_000,max:120});
 
 export const access='public';
 export const methods=['GET'];
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 export default async function(req,res){
+  if(!enforcePublicRateLimit(limiter,req,res))return;
   const id=String(req.params.id||'').slice(0,100),token=String(req.query.token||'').slice(0,100);
   const row=(await db.query("SELECT title,ratio FROM media_generation_jobs WHERE id=$1 AND render_token=$2 AND status='PENDING'",[id,token])).rows[0];
   if(!row)return res.status(404).send('Arte não encontrada.');
