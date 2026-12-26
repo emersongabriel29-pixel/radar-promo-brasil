@@ -290,7 +290,19 @@ description = "Ativa o consumo de descoberta externa Lomadee somente após valid
 name = "supabase_db_enabled"
 required = false
 default = false
-description = "false mantém o Hatchable ativo; true habilita Supabase somente após importação, validação e autorização do corte."
+description = "Intencao de usar Supabase. Sozinha NAO move escrita (protecao anti split-brain, Fase B 2026-12-26): o adaptador exige tambem supabase_cutover_approved e supabase_routing_complete, todos true. Fonte unica de escrita hoje: Hatchable."
+
+[[config]]
+name = "supabase_cutover_approved"
+required = false
+default = false
+description = "So Emerson liga, apos reconciliacao Hatchable x Supabase, RLS deny-by-default aplicado e testado, backup dos dois lados e roteiro de docs/BANCO-SUPABASE-CORTE-2026-12-26.md cumprido."
+
+[[config]]
+name = "supabase_routing_complete"
+required = false
+default = false
+description = "So ligar quando nenhum arquivo de producao importar db direto do Hatchable (hoje 136 importam; 2 usam o adaptador) e o teste-guarda estiver verde nos dois ambientes."
 
 [[config]]
 name = "supabase_db_bridge_url"
