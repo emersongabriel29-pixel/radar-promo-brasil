@@ -254,7 +254,10 @@ Correções (sem copiar dado, sem ligar flag, sem expurgar/publicar):
   jsonb grande), `affiliate_discovery_snapshots` 20.000. O checksum da
   tabela é a concatenação dos checksums dos lotes; erro de lote é
   reportado com offset/código/mensagem e a tabela fica não comparável,
-  sem derrubar o dry-run.
+  sem derrubar o dry-run. Como uma chamada inteira das tabelas grandes
+  estoura o timeout do gateway (~47s via MCP), o dry-run aceita faixa
+  (`checksumOffset`/`checksumMaxBatches`/`checksumBatchSize`) para
+  validar faixa a faixa, e os dois lados rodam em paralelo.
 - `offers.sub_id` removida da allowlist (offers 41 → 40 colunas): o
   dry-run provou que a coluna não existe em nenhum dos dois bancos;
   mantê-la quebrava checksum e o `DO UPDATE` do upsert. Se um dia a

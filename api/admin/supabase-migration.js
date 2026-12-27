@@ -114,7 +114,11 @@ async function readSideCounts(db, schemaByTable, side) {
   }
 }
 
-async function readSideChecksums(db, schemaByTable, side, errors) {
+async function readSideChecksums(db, schemaByTable, side, errors, range = {}) {
+  const rangeOffset = Number.isInteger(range.offset) && range.offset >= 0 ? range.offset : 0;
+  const maxBatches = Number.isInteger(range.maxBatches) && range.maxBatches >= 1 ? range.maxBatches : null;
+  const batchSizeOverride = Number.isInteger(range.batchSize) && range.batchSize >= 100 && range.batchSize <= 50000
+    ? range.batchSize : null;
   for (const [name, entry] of schemaByTable) {
     if (!entry.exists) continue;
     // Sem as colunas da allowlist o checksum nao e comparavel; o diff de
@@ -129,11 +133,11 @@ async function readSideChecksums(db, schemaByTable, side, errors) {
     // statement timeout de uma varredura unica. O checksum final e a
     // concatenacao dos checksums dos lotes, identica nos dois lados se
     // conteudo e contagem forem iguais.
-    const batchSize = checksumBatchSizeOf(name);
+    const batchSize = batchSizeOverride || checksumBatchSizeOf(name);
     const batchChecksums = [];
     let scanned = 0;
     try {
-      for (let offset = 0; ; offset += batchSize) {
+      for (let offset = rangeOffset; maxBatches === null || batchChecksums.length < maxBatches; offset += batchSize) {
         const result = await db.query(buildChecksumSql(name, MIGRATION_TABLES[name], {
           schema: side === 'source' ? 'current' : 'public',
           columnTypes: entry.columnTypes,
@@ -147,13 +151,14 @@ async function readSideChecksums(db, schemaByTable, side, errors) {
       }
       entry.checksum = batchChecksums.join(':');
       entry.checksumBatches = batchChecksums.length;
-      if (entry.count === undefined) entry.count = scanned;
+      entry.checksumRange = { offset: rangeOffset, batchSize, scannedRows: scanned };
+      if (entry.count === undefined && rangeOffset === 0 && maxBatches === null) entry.count = scanned;
     } catch (error) {
       entry.checksum = null;
       entry.checksumBatches = batchChecksums.length;
       errors.push({
         side, table: name, phase: 'checksum',
-        offset: batchChecksums.length * batchSize,
+        offset: rangeOffset + batchChecksums.length * batchSize,
         code: String(error?.code || 'CHECKSUM_FAILED'),
         message: String(error?.message || '').slice(0, 300)
       });
@@ -165,23 +170,32 @@ async function dryRun(body, runId) {
   const tableNames = selectedTables(body);
   if (!tableNames) return { status: 400, payload: { ok: false, code: 'MIGRATION_TABLE_NOT_ALLOWED' } };
   const withChecksum = body.checksum !== false;
+  // Faixa de checksum para tabelas grandes nao estourarem o timeout do
+  // gateway numa chamada so: checksumOffset (linhas), checksumMaxBatches
+  // e checksumBatchSize recortam o trabalho por chamada; quem chama
+  // compara faixa a faixa entre os lados.
+  const checksumRange = {
+    offset: body.checksumOffset,
+    maxBatches: body.checksumMaxBatches,
+    batchSize: body.checksumBatchSize
+  };
   const errors = [];
   const sides = {};
-  for (const [side, db] of [['source', sourceDb], ['dest', supabaseDb]]) {
+  await Promise.all([['source', sourceDb], ['dest', supabaseDb]].map(async ([side, db]) => {
     try {
       sides[side] = await readSideSchema(db, tableNames, side);
     } catch (error) {
       errors.push({ side, phase: 'schema', code: String(error?.code || 'SCHEMA_READ_FAILED') });
       sides[side] = new Map(tableNames.map(name => [name, { exists: false, columns: [], primaryKey: [], columnTypes: {} }]));
-      continue;
+      return;
     }
     try {
       await readSideCounts(db, sides[side], side);
     } catch (error) {
       errors.push({ side, phase: 'counts', code: String(error?.code || 'COUNT_FAILED') });
     }
-    if (withChecksum) await readSideChecksums(db, sides[side], side, errors);
-  }
+    if (withChecksum) await readSideChecksums(db, sides[side], side, errors, checksumRange);
+  }));
 
   let checkpointByTable = new Map();
   try {
@@ -232,6 +246,11 @@ async function dryRun(body, runId) {
       action: 'dry-run',
       runId,
       checksum: withChecksum,
+      checksumRange: {
+        offset: Number.isInteger(checksumRange.offset) ? checksumRange.offset : 0,
+        maxBatches: Number.isInteger(checksumRange.maxBatches) ? checksumRange.maxBatches : null,
+        batchSize: Number.isInteger(checksumRange.batchSize) ? checksumRange.batchSize : null
+      },
       configProblems: validateMigrationConfig(),
       summary: {
         tables: tables.length,
