@@ -102,7 +102,7 @@ var NAV = [
   ["aiusage", "Consumo de IA", "AI", "Gestão"],
 ];
 var VIEW_RENDER = {
-  dashboard:"dashboard", monitoring:"monitoring", offers:"offers", queues:"queues",
+  dashboard:"dashboard", monitoring:"monitoring", offers:"offersWorkspace", queues:"queues",
   templates:"messageTemplatesView", scheduler:"publicationSchedulerView",
   "telegram-groups":"telegramGroups", "telegram-bots":"telegramBotsView",
   "whatsapp-groups":"whatsappGroups", "whatsapp-connections":"whatsappConnectionsView",
@@ -233,7 +233,7 @@ function loginGateHTML(error,retryAction){
 function isSessionRestore(error){return error&&error.code==='SESSION_RESTORE';}
 
 function offersWorkspace(){
-  return stateStrip()+offers()+offerBuilderSettingsPanel();
+  return offers()+offerBuilderSettingsPanel();
 }
 function groupPage(key){
   var fn=VIEW_RENDER[key];
@@ -3952,7 +3952,7 @@ function openGroup(id, platform) {
       select("Plataforma", "platform", platformOptions) +
       select("Tipo de destino WhatsApp", "destinationType", destinationTypeOptions) +
       select("Categoria", "categoryId", '<option value="">Geral / sem categoria</option>' + categoryOptions) +
-      '<div id="newGroupCategory" class="callout" hidden>' + field('Nome da nova categoria', 'newCategoryName', 'text', 'maxlength="80" placeholder="Ex.: Games"') + field('Palavras-chave para identificar produtos (separadas por vírgula)', 'newCategoryKeywords', 'text', 'maxlength="500" required placeholder="Ex.: videogame, console, controle gamer, jogos"') + field('Ícone (opcional)', 'newCategoryIcon', 'text', 'maxlength="8" value="🏷️"') + '<small>As palavras-chave ajudam o Radar a reconhecer automaticamente os produtos e encaminhá-los também para este grupo. A categoria será vinculada ao destino.</small></div>' +
+      '<div id="newGroupCategory" class="callout" hidden>' + field('Nome da nova categoria', 'newCategoryName', 'text', 'maxlength="80" placeholder="Ex.: Games"') + field('Palavras-chave para identificar produtos (separadas por vírgula)', 'newCategoryKeywords', 'text', 'maxlength="500" placeholder="Ex.: videogame, console, controle gamer, jogos"') + field('Ícone (opcional)', 'newCategoryIcon', 'text', 'maxlength="8" value="🏷️"') + '<small>As palavras-chave ajudam o Radar a reconhecer automaticamente os produtos e encaminhá-los também para este grupo. A categoria será vinculada ao destino.</small></div>' +
       field(
         "Link de convite",
         "inviteUrl",
@@ -3995,6 +3995,7 @@ function openGroup(id, platform) {
         if (payload.categoryId === "__new__") {
           var newCategoryName = String(payload.newCategoryName || "").trim();
           if (!newCategoryName) throw Error("Informe o nome da nova categoria.");
+          if (!String(payload.newCategoryKeywords || "").trim()) throw Error("Informe as palavras-chave da nova categoria.");
           var createdCategory = await call("POST", { entity: "category", name: newCategoryName, icon: String(payload.newCategoryIcon || "🏷️").trim(), keywords: String(payload.newCategoryKeywords || "").split(",").map(function(x){return x.trim();}).filter(Boolean) });
           if (!createdCategory || !createdCategory.id) throw Error("A categoria foi criada, mas não foi possível confirmar seu identificador. Atualize a tela antes de salvar o destino.");
           payload.categoryId = createdCategory.id;
@@ -4010,7 +4011,7 @@ function openGroup(id, platform) {
   );
   var categoryField=document.querySelector('#form [name="categoryId"]');
   var newCategoryPanel=document.getElementById('newGroupCategory');
-  if(categoryField&&newCategoryPanel)categoryField.addEventListener('change',function(){newCategoryPanel.hidden=categoryField.value!=="__new__";});
+  if(categoryField&&newCategoryPanel)categoryField.addEventListener('change',function(){var isNew=categoryField.value==="__new__";newCategoryPanel.hidden=!isNew;var kw=newCategoryPanel.querySelector('[name="newCategoryKeywords"]');if(kw)kw.required=isNew;});
   var platformField=document.querySelector('#form [name="platform"]');
   var destinationField=document.querySelector('#form [name="destinationType"]');
   var syncDestinationType=function(){
@@ -5297,7 +5298,7 @@ function parseActionArgs(source,element){
   return args.map(function(value){
     if(value==='this')return element;
     if(value==='true')return true;if(value==='false')return false;if(value==='null')return null;
-    if(/^[-+]?\\d+(?:\\.\\d+)?$/.test(value))return Number(value);
+    if(/^[-+]?\d+(?:\.\d+)?$/.test(value))return Number(value);
     if((value[0]==="'"&&value[value.length-1]==="'")||(value[0]==='\"'&&value[value.length-1]==='\"')){
       var body=value.slice(1,-1);return body.replace(/\\\\([\\\\'"nrt])/g,function(_,c){return ({n:'\\n',r:'\\r',t:'\\t'})[c]||c;});
     }
@@ -5315,7 +5316,7 @@ document.addEventListener('input',function(event){
 });
 document.addEventListener('change',function(event){
   var el=event.target.closest('[data-change]');if(!el)return;
-  var name=el.getAttribute('data-change')||'';if(!/^[A-Za-z_$][\\w$]*$/.test(name))return;
+  var name=el.getAttribute('data-change')||'';if(!/^[A-Za-z_$][\w$]*$/.test(name))return;
   var fn=window[name];if(typeof fn!=='function')return;
   fn.call(window,el.value,el);
 });
