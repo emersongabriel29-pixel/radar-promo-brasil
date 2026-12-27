@@ -123,3 +123,5 @@ Matriz de acompanhamento: [efeito das correções nas 35 seções](./STATUS-REME
 - [Evidências](./evidence/app-audit-2026-11-20.json).
 
 - APK 0.3.1+4: [resultado e assinatura](./ANDROID-BUILD.md#apk-031-entregue--20112026), fonte c050315; registro GitHub 908980c, sem deploy.
+
+- [Migração de responsabilidades — worker EC2 fases 2–5 — 26/12/2026](./MIGRACAO-EC2-WORKER-2026-12-26.md)

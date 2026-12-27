@@ -53,3 +53,5 @@
 ## Regra de leitura
 
 Quando houver conflito entre documentação e execução, não presumir que a documentação está certa: abrir achado, inspecionar código/schema/logs, corrigir a fonte correspondente e registrar a reconciliação. Status de integração só pode ser declarado após prova do fluxo real permitido. Nenhum documento transforma recurso planejado em funcionalidade implementada.
+
+- [Migração de responsabilidades — worker EC2 fases 2–5 — 26/12/2026](./MIGRACAO-EC2-WORKER-2026-12-26.md)
