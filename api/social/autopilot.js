@@ -1,5 +1,5 @@
-import { scheduler } from 'hatchable';
 import { db } from 'lib/radar-db.js';
+import { requestSchedulerNow } from 'lib/scheduler-now.js';
 import { prepareSocialPosts,dispatchSocialPosts,verifyMeta,socialSnapshot } from 'lib/social-autopilot.js';
 import { timeValue } from 'lib/validation.js';
 
@@ -22,11 +22,11 @@ export default async function(req,res){
       const channels=(Array.isArray(b.channels)?b.channels:[]).filter(x=>['INSTAGRAM','FACEBOOK'].includes(x));if(!channels.length)return res.status(400).json({error:'Escolha pelo menos uma rede.'});
       await db.query("INSERT INTO social_autopilot_settings(account_id) VALUES($1) ON CONFLICT DO NOTHING",[a.id]);
       await db.query('UPDATE social_autopilot_settings SET status=$2,auto_generate=$3,require_approval=$4,channels=$5,min_score=$6,max_posts_per_day=$7,interval_minutes=$8,start_time=$9,end_time=$10,updated_at=now() WHERE account_id=$1',[a.id,b.status==='ACTIVE'?'ACTIVE':'PAUSED',b.autoGenerate!==false,b.requireApproval===true,JSON.stringify(channels),Math.max(0,Math.min(100,Number(b.minScore)||0)),Math.max(1,Math.min(50,Number(b.maxPostsPerDay)||6)),Math.max(15,Math.min(1440,Number(b.intervalMinutes)||60)),clean(b.startTime,5)||'08:00',clean(b.endTime,5)||'22:00']);
-      if(b.status==='ACTIVE')await scheduler.now('/api/jobs/social');return res.json({ok:true,...await socialSnapshot(a.id)});
+      if(b.status==='ACTIVE')await requestSchedulerNow({route:'/api/jobs/social',origin:'social-settings-activate',accountId:a.id,memberId:req.member.id});return res.json({ok:true,...await socialSnapshot(a.id)});
     }
     if(req.method==='PUT'&&['APPROVE','RETRY'].includes(action)){
       const status=action==='APPROVE'?'SCHEDULED':'READY',changed=await db.query("UPDATE social_posts SET status=$1,scheduled_at=COALESCE(scheduled_at,now()),next_attempt_at=NULL,last_error='',updated_at=now() WHERE id=$2 AND account_id=$3 AND status IN ('DRAFT','FAILED','BLOCKED') RETURNING id",[status,clean(b.id,100),a.id]);
-      if(!changed.rows.length)return res.status(404).json({error:'Publicação não encontrada ou estado inválido.'});await scheduler.now('/api/jobs/social');return res.json({ok:true,...await socialSnapshot(a.id)});
+      if(!changed.rows.length)return res.status(404).json({error:'Publicação não encontrada ou estado inválido.'});await requestSchedulerNow({route:'/api/jobs/social',origin:'social-approve-retry',accountId:a.id,memberId:req.member.id,socialPostId:clean(b.id,100)});return res.json({ok:true,...await socialSnapshot(a.id)});
     }
     if(req.method==='DELETE'){
       const removed=await db.query("DELETE FROM social_posts WHERE id=$1 AND account_id=$2 AND status<>'PUBLISHED' RETURNING id",[clean(req.query.id,100),a.id]);if(!removed.rows.length)return res.status(404).json({error:'Rascunho não encontrado ou já publicado.'});return res.json({ok:true,...await socialSnapshot(a.id)});

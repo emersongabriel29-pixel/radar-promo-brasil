@@ -23,7 +23,8 @@ body{background:var(--rp-bg);color:var(--rp-ink)}
 .pill{height:20px;font-size:11px;font-weight:700;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center}
 .pill.idle{background:#eef2f7;color:var(--rp-muted)}
 .pill.err{background:#fdecec;color:var(--rp-err)}
-.pill.warn{background:#fff4e0;color:#9a6a00}
+/* J8: #9a6a00 sobre #fff4e0 tinha contraste 4,34 (<4,5 WCAG AA); #8a5f00 = 5,18. */
+.pill.warn{background:#fff4e0;color:#8a5f00}
 .pill.live{background:#e6f7f0;color:#067a55}
 .empty-state{text-align:center;padding:28px 16px;color:var(--rp-muted)}
 .empty-state b{color:var(--rp-ink);display:block;margin-bottom:6px}

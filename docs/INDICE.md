@@ -8,6 +8,10 @@
 
 ## Documentos vigentes
 
+- [Bloqueadores J4 (vazio honesto sob 429 no feed) e J5 (trava do manual de WhatsApp) — 27/12/2026](./BLOQUEADORES-J4-J5-2026-12-27.md)
+
+- [Bloqueadores J2 (cabeça travada/aging), J6 (48h na leitura/rechecagem no disparo) e J10 (prontidão, só leitura) — 27/12/2026](./BLOQUEADORES-J2-J6-J10-2026-12-27.md)
+
 - [Bloqueios antes de religar — Frente A: piloto seguro Telegram, WhatsApp GROUP×CHANNEL, Shopee teto/anti-repetição — 26/12/2026](./BLOQUEIOS-FRENTE-A-2026-12-26.md)
 - [Bloqueios pré-religamento — Frente C: Mercado Livre zero explícito + coerência das telas (sem aprovação humana, Central honesta, Consumo de IA sob CSP, rotas admin) — 26/12/2026](./BLOQUEIOS-FRENTE-C-COERENCIA-ML-ZERO-2026-12-26.md)
 

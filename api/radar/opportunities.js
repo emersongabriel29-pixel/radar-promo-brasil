@@ -1,5 +1,6 @@
 import { db } from 'lib/radar-db.js';
 import { calculateRadarScore, classifyRadarScore } from '../../lib/radar.js';
+import { notExpired48hSql } from '../../lib/offer-expiry-core.js';
 
 export const access = 'member';
 export const methods = ['GET'];
@@ -25,7 +26,7 @@ export default async function handler(req, res) {
   if (category) { params.push(category); categorySql = ' AND COALESCE(c.name, \'Ofertas gerais\') = $3 '; }
   params.push(limit);
   const limitParam = category ? '$4' : '$3';
-  const sql = `SELECT o.*, COALESCE(c.name, 'Ofertas gerais') AS category_name FROM offers o LEFT JOIN categories c ON c.id = o.category_id WHERE o.account_id = $1 AND COALESCE(o.radar_score, 35) >= $2 AND COALESCE(o.status, 'READY') NOT IN ('REJECTED','FAILED') ${categorySql} ORDER BY COALESCE(o.radar_score, 35) DESC, o.created_at DESC LIMIT ${limitParam}`;
+  const sql = `SELECT o.*, COALESCE(c.name, 'Ofertas gerais') AS category_name FROM offers o LEFT JOIN categories c ON c.id = o.category_id WHERE o.account_id = $1 AND COALESCE(o.radar_score, 35) >= $2 AND COALESCE(o.status, 'READY') NOT IN ('REJECTED','FAILED') AND ${notExpired48hSql('o')} ${categorySql} ORDER BY COALESCE(o.radar_score, 35) DESC, o.created_at DESC LIMIT ${limitParam}`;
   const rows = (await db.query(sql, params)).rows || [];
 
   const opportunities = rows.map(o => {

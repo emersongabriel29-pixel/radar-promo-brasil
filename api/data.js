@@ -1,6 +1,6 @@
-import { config, scheduler } from 'hatchable';
+import { config } from 'hatchable';
 import { db } from 'lib/radar-db.js';
-import { WHATSAPP_CHANNEL_ENABLED_CONFIG } from 'lib/whatsapp-destination-core.js';
+import { WHATSAPP_CHANNEL_ENABLED_CONFIG, WHATSAPP_MANUAL_LOCKED_CONFIG, evaluateWhatsappManualSend } from 'lib/whatsapp-destination-core.js';
 import { getOrCreateAccount as getAccount,starter } from 'lib/accounts.js';
 import { moneyCents,timeValue,colorValue,booleanValue,httpsUrl,mediaUrl } from 'lib/validation.js';
 import { fingerprint as makeFingerprint } from 'lib/automation.js';
@@ -12,6 +12,8 @@ import {setScheduleStatus,validDay} from 'lib/recurrences.js';
 import {canActivateMonitor} from 'lib/monitoring.js';
 import { enqueueMatches } from 'lib/autopilot.js';
 import { checkEnqueueCapacity } from 'lib/queue-health.js';
+import { notExpired48hSql } from 'lib/offer-expiry-core.js';
+import { requestSchedulerNow } from 'lib/scheduler-now.js';
 
 export const access='member';
 export const methods=['GET','POST','PUT','DELETE'];
@@ -49,11 +51,15 @@ async function categoryOk(id,a){return !id||belongs('categories',id,a)}
 
 async function all(a){
   await starter(a.id);
+  // J6 (2026-12-27): filtro de leitura das 48h no catálogo/fila do painel
+  // — oferta ativa >48h sem revalidação oficial some da leitura mesmo
+  // antes do cron do minuto 23 arquivar; ARCHIVED/histórico e mensagem
+  // manual continuam visíveis (nenhuma função removida).
   const q=await Promise.all([
     db.query('SELECT id,name,icon,color,keywords,created_at AS "createdAt" FROM categories WHERE account_id=$1 ORDER BY name LIMIT 500',[a.id]),
     db.query('SELECT id,name,platform,whatsapp_destination_type AS "destinationType",category_id AS "categoryId",invite_url AS "inviteUrl",members,status,external_id AS "externalId",capacity,joined_24h AS "joined24h",left_24h AS "left24h",marketplace_subids AS "marketplaceSubids",created_at AS "createdAt" FROM promo_groups WHERE account_id=$1 ORDER BY platform,name LIMIT 500',[a.id]),
-    db.query('SELECT id,title,source,original_price AS "originalPrice",current_price AS "currentPrice",category_id AS "categoryId",affiliate_url AS "affiliateUrl",image_url AS "imageUrl",image_storage_key AS "imageStorageKey",product_url AS "productUrl",coupon_url AS "couponUrl",coupon_code AS "couponCode",discount_percent AS "discountPercent",score,status,message,fingerprint,validation_status AS "validationStatus",imported_by AS "importedBy",storefront_visible AS "storefrontVisible",subcategory,classification_tags AS "classificationTags",classification_confidence AS "classificationConfidence",classification_status AS "classificationStatus",classification_reason AS "classificationReason",source_category AS "sourceCategory",detected_at AS "detectedAt",created_at AS "createdAt" FROM offers WHERE account_id=$1 ORDER BY created_at DESC LIMIT 250',[a.id]),
-    db.query('SELECT id,offer_id AS "offerId",group_id AS "groupId",content_type AS "contentType",schedule_id AS "scheduleId",status,scheduled_at AS "scheduledAt",published_at AS "publishedAt",clicks,message,image_url AS "imageUrl",image_storage_key AS "imageStorageKey",mode,attempts,error_message AS "errorMessage",priority,mention_all AS "mentionAll",connection_id AS "connectionId",created_at AS "createdAt" FROM publications WHERE account_id=$1 ORDER BY priority DESC,created_at DESC LIMIT 250',[a.id]),
+    db.query(`SELECT id,title,source,original_price AS "originalPrice",current_price AS "currentPrice",category_id AS "categoryId",affiliate_url AS "affiliateUrl",image_url AS "imageUrl",image_storage_key AS "imageStorageKey",product_url AS "productUrl",coupon_url AS "couponUrl",coupon_code AS "couponCode",discount_percent AS "discountPercent",score,status,message,fingerprint,validation_status AS "validationStatus",imported_by AS "importedBy",storefront_visible AS "storefrontVisible",subcategory,classification_tags AS "classificationTags",classification_confidence AS "classificationConfidence",classification_status AS "classificationStatus",classification_reason AS "classificationReason",source_category AS "sourceCategory",detected_at AS "detectedAt",created_at AS "createdAt" FROM offers WHERE account_id=$1 AND NOT (status IN ('PENDING','READY','APPROVED','PUBLISHED','SCHEDULED') AND NOT ${notExpired48hSql('offers')}) ORDER BY created_at DESC LIMIT 250`,[a.id]),
+    db.query(`SELECT id,offer_id AS "offerId",group_id AS "groupId",content_type AS "contentType",schedule_id AS "scheduleId",status,scheduled_at AS "scheduledAt",published_at AS "publishedAt",clicks,message,image_url AS "imageUrl",image_storage_key AS "imageStorageKey",mode,attempts,error_message AS "errorMessage",priority,mention_all AS "mentionAll",connection_id AS "connectionId",created_at AS "createdAt" FROM publications WHERE account_id=$1 AND NOT (status IN ('READY','RETRY','SCHEDULED','DISPATCHING') AND content_type='PROMOTION' AND offer_id IS NOT NULL AND EXISTS(SELECT 1 FROM offers stale_offer WHERE stale_offer.id=publications.offer_id AND stale_offer.account_id=publications.account_id AND NOT ${notExpired48hSql('stale_offer')})) ORDER BY priority DESC,created_at DESC LIMIT 250`,[a.id]),
     db.query('SELECT id,name,source_type AS "sourceType",source_url AS "sourceUrl",external_source_id AS \"externalSourceId\",source_authorized AS "sourceAuthorized",affiliate_url AS "affiliateUrl",last_error AS "lastError",category_id AS "categoryId",mode,status,captured_count AS "capturedCount",last_run_at AS "lastRunAt",created_at AS "createdAt" FROM monitors WHERE account_id=$1 AND status<>\'ARCHIVED\' ORDER BY created_at DESC LIMIT 200',[a.id]),
     db.query('SELECT id,name,category_id AS "categoryId",start_time AS "startTime",end_time AS "endTime",interval_minutes AS "intervalMinutes",priority_mode AS "priorityMode",mention_all AS "mentionAll",link_preview AS "linkPreview",status,created_at AS "createdAt" FROM queues WHERE account_id=$1 ORDER BY created_at DESC LIMIT 100',[a.id]),
     db.query("SELECT id,name,message,group_id AS \"groupId\",recurrence,send_time AS \"sendTime\",weekday,once_date AS \"onceDate\",next_run_at AS \"nextRunAt\",last_error AS \"lastError\",status,last_run_at AS \"lastRunAt\",created_at AS \"createdAt\" FROM schedules WHERE account_id=$1 AND status<>'ARCHIVED' ORDER BY created_at DESC LIMIT 200",[a.id]),
@@ -124,6 +130,15 @@ export default async function(req,res){
       const verifiedPrice=(await db.query("SELECT ph.id FROM offer_price_history ph JOIN offers o ON o.id=ph.offer_id AND o.account_id=ph.account_id WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type='OFFICIAL_API' AND ph.verified_at>now()-interval '24 hours' AND ph.price=o.current_price AND ph.original_price IS NOT DISTINCT FROM o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id AND ph2.source_type='OFFICIAL_API') LIMIT 1",[a.id,offerId])).rows[0];
       if(!verifiedPrice)return res.status(412).json({error:'Envio bloqueado: o preço atual e o preço original precisam ser confirmados pela API oficial nas últimas 24 horas e corresponder aos valores da oferta.'});
       if(b.scheduledAt&&!Number.isFinite(Date.parse(b.scheduledAt)))return res.status(400).json({error:'Data de agendamento inválida.'});
+      // J5: manual de WhatsApp atrás da trava por configuração (padrão
+      // travado) + confirmação explícita; conexão verificada ≤24h/canal
+      // pronto seguem no whatsappDestinationBlock abaixo e o registro vai
+      // na mesma transação do enfileiramento.
+      if(group.platform==='WHATSAPP'){
+        let lockValue=null;try{lockValue=await config.get(WHATSAPP_MANUAL_LOCKED_CONFIG);}catch{}
+        const gate=evaluateWhatsappManualSend({platform:group.platform,destinationType:group.destinationType,lockValue,confirmed:b.confirmWhatsappManual,connectionVerified24h:true,channelReady:true});
+        if(!gate.allowed)return res.status(gate.status).json({error:gate.message,code:gate.code});
+      }
       const whatsappBlock=await whatsappDestinationBlock(group.platform,group.destinationType,a.id,group.external_id,true);if(whatsappBlock)return res.status(412).json({error:whatsappBlock});
       if(group.status!=='ACTIVE'||!String(group.external_id||'').trim())return res.status(412).json({error:'Ative um destino com ID oficial antes de preparar o envio.'});
       const contentType=txt(b.contentType,20)||'PROMOTION';
@@ -133,12 +148,18 @@ export default async function(req,res){
       // profundidade configurada por destino/total (capacidade do entregador).
       const capacity=await checkEnqueueCapacity(db,a.id,groupId,1);
       if(!capacity.allowed)return res.status(429).json({error:'Fila cheia neste destino ('+capacity.destinationDepth+'/'+capacity.limits.perDestination+', total '+capacity.totalDepth+'/'+capacity.limits.total+'). Aguarde a entrega drenar ou ajuste radar_queue_max_depth_per_destination.',queueBackpressure:capacity});
+      const publicationId=uid();
       const manualTx=await db.transaction([
         {sql:'SELECT id FROM accounts WHERE id=$1 FOR UPDATE',params:[a.id]},
-        {sql:"INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,mode,priority,mention_all,image_storage_key,content_type,idempotency_key) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 WHERE NOT EXISTS(SELECT 1 FROM publications p WHERE p.account_id=$2 AND p.offer_id=$3 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING','WAITING_CONFIRMATION')) AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$15 AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$16 ON CONFLICT DO NOTHING RETURNING id",params:[uid(),a.id,offerId,groupId,b.scheduledAt?'SCHEDULED':'READY',b.scheduledAt||null,txt(b.message,3000)||found.message,contentType==='MESSAGE'?null:found.image_url,txt(b.mode,30)||'ON_DEMAND',b.priority==='FLASH'?100:0,b.mentionAll==='true',contentType==='MESSAGE'?null:found.image_storage_key,contentType,'manual:'+offerId+':'+groupId+':'+(b.scheduledAt||'now'),capacity.limits.perDestination,capacity.limits.total]}
+        {sql:"INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,mode,priority,mention_all,image_storage_key,content_type,idempotency_key) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 WHERE NOT EXISTS(SELECT 1 FROM publications p WHERE p.account_id=$2 AND p.offer_id=$3 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING','WAITING_CONFIRMATION')) AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$15 AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$16 ON CONFLICT DO NOTHING RETURNING id",params:[publicationId,a.id,offerId,groupId,b.scheduledAt?'SCHEDULED':'READY',b.scheduledAt||null,txt(b.message,3000)||found.message,contentType==='MESSAGE'?null:found.image_url,txt(b.mode,30)||'ON_DEMAND',b.priority==='FLASH'?100:0,b.mentionAll==='true',contentType==='MESSAGE'?null:found.image_storage_key,contentType,'manual:'+offerId+':'+groupId+':'+(b.scheduledAt||'now'),capacity.limits.perDestination,capacity.limits.total]},
+        // Registro do manual de WhatsApp (J5) na mesma transação: só grava
+        // se a publicação realmente entrou na fila.
+        ...(group.platform==='WHATSAPP'?[{sql:"INSERT INTO activity_log(account_id,event_type,title,details,status) SELECT $1,'WHATSAPP_MANUAL_ENQUEUE','Envio manual de WhatsApp enfileirado',$2,'SUCCESS' WHERE EXISTS(SELECT 1 FROM publications WHERE id=$3 AND account_id=$1)",params:[a.id,'offer='+offerId+' group='+groupId+' type='+group.destinationType+' mode='+(txt(b.mode,30)||'ON_DEMAND')+' scheduledAt='+(b.scheduledAt||'now'),publicationId]}]:[])
       ]);
       if(!(manualTx.results[1].rows||[]).length)return res.status(409).json({error:'Já existe publicação ativa desta oferta neste destino ou a fila encheu durante o preparo. Nada duplicado foi enfileirado.'});
-      if(group.platform==='TELEGRAM'&&!b.scheduledAt)await scheduler.now('/api/jobs/telegram');
+      // J7: scheduler.now manual registrado (quem/quando/tetos do piloto);
+      // fura a janela de observação, nunca os tetos 2/turno e 2/destino/dia.
+      if(group.platform==='TELEGRAM'&&!b.scheduledAt)await requestSchedulerNow({route:'/api/jobs/telegram',origin:'manual-publication',accountId:a.id,memberId:req.member.id,groupId,offerId});
     }else if(req.method==='POST'&&entity==='monitor'){
       if(b.affiliateUrl&&!httpsUrl(b.affiliateUrl))return res.status(400).json({error:'Link oficial de afiliado inválido.'});
       if(!txt(b.name,120)||!url(b.sourceUrl)||!['WHATSAPP_GROUP','TELEGRAM_CHANNEL','WEBSITE','MARKETPLACE','FEED'].includes(b.sourceType||'WHATSAPP_GROUP')||!['SMART','ALL','CLONE'].includes(b.mode||'SMART'))return res.status(400).json({error:'Informe nome, origem HTTPS e modo válidos.'});

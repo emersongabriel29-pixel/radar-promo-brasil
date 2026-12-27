@@ -43,6 +43,10 @@ Continuidade Android de 26/11: limites HTTP e preservação de favoritos, 69 tes
 
 ## Documentos vigentes
 
+- [Bloqueadores J4 (vazio honesto sob 429 no feed) e J5 (trava do manual de WhatsApp) — 27/12/2026](./BLOQUEADORES-J4-J5-2026-12-27.md)
+
+- [Bloqueadores J2 (cabeça travada/aging), J6 (48h na leitura/rechecagem no disparo) e J10 (prontidão, só leitura) — 27/12/2026](./BLOQUEADORES-J2-J6-J10-2026-12-27.md)
+
 - [Bloqueios antes de religar — Frente A: piloto seguro Telegram, WhatsApp GROUP×CHANNEL, Shopee teto/anti-repetição — 26/12/2026](./BLOQUEIOS-FRENTE-A-2026-12-26.md)
 
 - [Fase G: rota pública app-feed do site/app, causa do 404 e correção — 26/12/2026](./FASE-G-APP-FEED-2026-12-26.md)

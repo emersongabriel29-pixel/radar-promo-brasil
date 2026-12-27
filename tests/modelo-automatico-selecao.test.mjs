@@ -20,7 +20,9 @@ const ingestion = read('lib/ingestion.js');
 test('ranking composto decide a ENTRADA na fila (não só a saída)', () => {
   assert.match(autopilot, /publicationPrioritySql\('p','o','d'\)/);
   assert.match(autopilot, /discoveryPriorityJoin\('o','d'\)/);
-  assert.match(autopilot, /ORDER BY publication_priority DESC, ph\.verified_at DESC NULLS LAST, o\.created_at DESC/);
+  // J2 (2026-12-27): prioridade efetiva com aging do PENDING e desempate
+  // pela oferta mais antiga (antes: mais recente = starvation).
+  assert.match(autopilot, /ORDER BY \(publication_priority \+ \$\{pendingAgingBonusSql\('o'\)\}\) DESC, ph\.verified_at DESC NULLS LAST, o\.created_at ASC, o\.id ASC LIMIT \$3 OFFSET \$5/);
   assert.match(autopilot, /priority: item\.priority/);
   assert.doesNotMatch(autopilot, /priority: Number\(item\.radar\.score\)/);
 });

@@ -2,6 +2,7 @@ import { db } from 'lib/radar-db.js';
 import { evaluateMatches, enqueueMatches } from 'lib/autopilot.js';
 import { calculateRadarScore, classifyRadarScore } from 'lib/radar.js';
 import { booleanValue, moneyCents } from 'lib/validation.js';
+import { notExpired48hSql } from 'lib/offer-expiry-core.js';
 export const access = 'member';
 export const methods = ['GET', 'POST'];
 
@@ -13,7 +14,7 @@ export default async function(req, res) {
   const b = req.body || {}, action = String(b.action || '').toUpperCase();
   if (action === 'EVALUATE') {
     const result = await evaluateMatches(account.id);
-    const offers = (await db.query("SELECT * FROM offers WHERE account_id=$1 AND status='APPROVED' ORDER BY created_at DESC LIMIT 100", [account.id])).rows;
+    const offers = (await db.query(`SELECT * FROM offers WHERE account_id=$1 AND status='APPROVED' AND ${notExpired48hSql('offers')} ORDER BY created_at DESC LIMIT 100`, [account.id])).rows;
     const diagnostics = offers.map(offer => {
       const radar = calculateRadarScore({ currentPrice: offer.current_price, originalPrice: offer.original_price, lowestPrice: offer.price_lowest, averagePrice: offer.price_average, historyCount: offer.price_history_count, title: offer.title, coupon: Boolean(offer.coupon_code || offer.coupon_url) });
       const discount = offer.original_price > offer.current_price ? Math.round((offer.original_price - offer.current_price) * 100 / offer.original_price) : 0;

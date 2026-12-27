@@ -395,6 +395,18 @@ description = "Piloto: espaçamento mínimo em segundos entre mensagens do mesmo
 # WhatsApp CHANNEL: produtor e entregador só usam canal com este flag ligado
 # E a API do canal configurada. GROUP continua pela ponte n8n com conexão
 # verificada. Sem destino entregável, WhatsApp não ocupa o freio.
+# J5 (2026-12-27): trava do envio MANUAL de WhatsApp (publicação manual e
+# recorrência), padrão TRAVADO enquanto Emerson não decide entre trava dura
+# e destinos permitidos. Destravar = salvar "false" no Configure/Setup;
+# mesmo destravado exige confirmação explícita, conexão verificada ≤24h
+# (GROUP) ou canal pronto (CHANNEL) e registro em activity_log. Automático
+# e Telegram não são afetados. Voltar a "true" trava de novo.
+[[config]]
+name = "radar_whatsapp_manual_locked"
+required = false
+default = "true"
+description = "Trava do envio manual de WhatsApp: true/ausente = manual recusado (423); false = destravado, ainda exigindo confirmação explícita, conexão verificada ≤24h e registro."
+
 [[config]]
 name = "radar_whatsapp_channel_enabled"
 required = false

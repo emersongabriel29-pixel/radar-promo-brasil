@@ -11,6 +11,7 @@ import { classifyTelegramDeliveryError, TELEGRAM_MAX_ATTEMPTS } from 'lib/telegr
 import { runQueueWatchdog } from 'lib/queue-health.js';
 import { trackingUrl, applyTrackingToMessage, DEFAULT_ORIGIN } from 'lib/tracking-link.js';
 import { loadPilotConfig } from 'lib/pilot.js';
+import { loadDispatchRecheckConfig, planDispatchRecheck } from 'lib/offer-expiry.js';
 import { filterByDestinationDayCap, parsePilotConfig, pilotTurnLimit } from 'lib/pilot-core.js';
 
 export const access = 'scheduler';
@@ -51,7 +52,7 @@ async function claimBatch(accountId, ids) {
   }
 }
 
-async function processAccount(accountId, settings, {deadline=Date.now()+50000,pilot=parsePilotConfig()}={}) {
+async function processAccount(accountId, settings, {deadline=Date.now()+50000,pilot=parsePilotConfig(),dispatchRecheck={mode:'off'}}={}) {
   const result = { accountId, claimedTurn: true, source: null, processed: 0, published: 0, failed: 0, unconfirmed: 0, skipped: 0, deferred: 0, legacyPromoted: 0 };
   const runQuery = async (stage, sql, params) => {
     try { return await db.query(sql, params); }
@@ -249,6 +250,35 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
 
   for (const [itemIndex,item] of rows.entries()) {
     if(Date.now()+20000>=deadline){result.deferred+=await deferUnsentPublications(db,accountId,rows.slice(itemIndex));break;}
+    // J6: rechecagem no disparo atrás de configuração (padrão 'off' =
+    // modelo atual, decisão de Emerson pendente). Em 'observe' registra
+    // alerta e envia; em 'block' item com preço oficial >24h ou vencido
+    // nas 48h não sai: volta a RETRY aguardando revalidação, sem gastar
+    // tentativa. Só consulta quando o modo está ligado.
+    if (dispatchRecheck.mode !== 'off' && item.offerId) {
+      const fresh = (await runQuery('dispatchRecheck', `
+        SELECT o.status AS "offerStatus", o.created_at AS "offerCreatedAt",
+          (SELECT max(ph.verified_at) FROM offer_price_history ph
+            WHERE ph.account_id=o.account_id AND ph.offer_id=o.id
+              AND ph.source_type='OFFICIAL_API' AND ph.verified_at IS NOT NULL
+              AND ph.price=o.current_price
+              AND ph.original_price IS NOT DISTINCT FROM o.original_price) AS "lastOfficialVerifiedAt"
+        FROM offers o WHERE o.id=$1 AND o.account_id=$2`, [item.offerId, accountId])).rows[0];
+      const recheck = planDispatchRecheck({ offerId: item.offerId, ...fresh }, dispatchRecheck);
+      if (recheck.action === 'send_observe') {
+        console.warn('[dispatch-recheck] would defer stale dispatch (observe)', JSON.stringify({
+          accountId, publicationId: item.id, offerId: item.offerId, reason: recheck.reason,
+        }));
+        result.staleObserved = (result.staleObserved || 0) + 1;
+      } else if (recheck.action === 'defer') {
+        await runQuery('deferStaleDispatch', `UPDATE publications SET status='RETRY',attempts=GREATEST(attempts-1,0),next_attempt_at=now()+interval '1 hour',dispatch_token=NULL,error_message=$3 WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4`, [item.id, accountId, 'DISPATCH_RECHECK_STALE: ' + recheck.reason, item.dispatchToken]);
+        console.warn('[dispatch-recheck] deferred stale dispatch (block)', JSON.stringify({
+          accountId, publicationId: item.id, offerId: item.offerId, reason: recheck.reason,
+        }));
+        result.deferred++;
+        continue;
+      }
+    }
     result.processed++;
     let sent=false,lastError='Nenhum bot ativo conectado.',lastFailure=null;
     for (const connection of connections) {
@@ -344,6 +374,8 @@ export default async function handler(req,res) {
     // Dry-run real (Frente A): testar a fila sem publicar. Nenhuma escrita,
     // nenhum claim, nenhum envio — só a prévia do que o turno entregaria.
     const pilot=await loadPilotConfig();
+    const dispatchRecheck=await loadDispatchRecheckConfig();
+    totals.dispatchRecheck=dispatchRecheck;
     totals.pilot={mode:pilot.mode,maxPerTurn:pilot.maxPerTurn,maxPerDestinationDay:pilot.maxPerDestinationDay,minArmDelayMinutes:pilot.minArmDelayMinutes,messageSpacingSeconds:pilot.messageSpacingSeconds};
     if (req.body?.dryRun===true || pilot.mode==='dry-run') {
       const preview=(await db.query(`
@@ -380,7 +412,7 @@ export default async function handler(req,res) {
       if(!claimed)continue;
       totals.turns++;
       try{
-        const result=await processAccount(row.account_id,claimed,{deadline,pilot});
+        const result=await processAccount(row.account_id,claimed,{deadline,pilot,dispatchRecheck});
         totals.accounts++;totals.processed+=result.processed;totals.published+=result.published;totals.failed+=result.failed;totals.unconfirmed+=result.unconfirmed;totals.skipped+=result.skipped;totals.legacyPromoted+=result.legacyPromoted;totals.deferred+=result.deferred||0;
         totals.results.push(result);
       }catch(error){

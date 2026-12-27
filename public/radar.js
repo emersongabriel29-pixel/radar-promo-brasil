@@ -4208,13 +4208,19 @@ function prepare(id) {
       "</textarea></div>",
     async function (e) {
       e.preventDefault();
+      var form = Object.fromEntries(new FormData(e.target));
+      var destination = D.groups.find(function (g) { return g.id === form.groupId; });
+      // J5: manual de WhatsApp exige confirmação explícita (e a trava por
+      // configuração no servidor, padrão travado). Cancelar não chama a API.
+      if (destination && destination.platform === "WHATSAPP") {
+        if (!confirmAction("Enfileirar envio manual desta oferta para o WhatsApp \u201c" + destination.name + "\u201d? Se a trava radar_whatsapp_manual_locked estiver fechada, o servidor recusa e nada é enfileirado."))
+          return;
+        form.confirmWhatsappManual = "true";
+      }
       try {
         await call(
           "POST",
-          Object.assign(
-            { entity: "publication", offerId: selected.id },
-            Object.fromEntries(new FormData(e.target)),
-          ),
+          Object.assign({ entity: "publication", offerId: selected.id }, form),
         );
         closeModal();
         show("queues");

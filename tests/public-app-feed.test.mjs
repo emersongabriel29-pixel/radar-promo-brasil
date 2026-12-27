@@ -44,7 +44,7 @@ test('empty catalog is honest: 200 shape, zero offers, status empty, no fabricat
   assert.equal(res.body.status, 'empty');
   assert.equal(res.body.priceUnit, 'BRL_CENTS');
   assert.match(res.body.message, /Nenhuma oferta verificada/);
-  assert.equal(res.headers['Cache-Control'], 'public, max-age=60');
+  assert.equal(res.headers['Cache-Control'], 'public, max-age=60, stale-while-revalidate=240, stale-if-error=300');
 });
 
 test('catalog derives categories/stores only from eligible offers', async () => {
@@ -62,7 +62,7 @@ test('catalog derives categories/stores only from eligible offers', async () => 
 test('live page passes rows through image hydration and reports hasMore', async () => {
   let calls = 0;
   const handler = createPublicFeedHandler({
-    db: { query: async () => (++calls === 1 ? { rows: [{ total: 45 }] } : { rows: [{ id: '1', title: 'Oferta', currentPrice: 19990 }] }) },
+    db: { query: async () => (++calls === 1 ? { rows: [{ total: 45 }] } : { rows: [{ id: '1', title: 'Oferta', currentPrice: 19990, affiliateUrl: 'https://example.com/oferta' }] }) },
     storage: {}, publicFeedImages: async rows => rows.map(r => ({ ...r, imageUrl: 'https://example.com/a.jpg' })),
   });
   const res = fakeRes();

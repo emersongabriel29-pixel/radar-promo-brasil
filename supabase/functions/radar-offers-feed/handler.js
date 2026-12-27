@@ -62,12 +62,21 @@ export function createFeedHandler({getDb,now=()=>new Date().toISOString()}) {
           db.unsafe("SELECT DISTINCT trim(c.name) AS name FROM public.categories c JOIN public.accounts a ON a.id=c.account_id WHERE a.slug=$1 AND a.status='ACTIVE' AND c.name IS NOT NULL AND trim(c.name)<>'' ORDER BY name LIMIT $2 OFFSET $3",params),
           db.unsafe("SELECT DISTINCT trim(o.source) AS name FROM public.offers o JOIN public.accounts a ON a.id=o.account_id WHERE a.slug=$1 AND a.status='ACTIVE' AND o.status IN ('APPROVED','PUBLISHED') AND o.source IS NOT NULL AND trim(o.source)<>'' ORDER BY name LIMIT $2 OFFSET $3",params),
         ]);
-        return json({...common,categories:categories.map(row=>row.name),stores:stores.map(row=>row.name),hasMore:categories.length===input.limit||stores.length===input.limit});
+        const categoryNames=categories.map(row=>row.name),storeNames=stores.map(row=>row.name);
+        return json({...common,categories:categoryNames,stores:storeNames,total:0,offers:[],status:categoryNames.length||storeNames.length?'live':'empty',hasMore:categories.length===input.limit||stores.length===input.limit});
       }
       const query=buildOffersQuery(input);
       const [counts,rows]=await Promise.all([db.unsafe(query.count,query.countParams),db.unsafe(query.rows,query.rowsParams)]);
       const total=Number(counts[0]?.total||0);
-      return json({...common,total,hasMore:input.page*input.limit<total,offers:rows.map(row=>({...row,imageUrl:publicHttps(row.imageUrl),affiliateUrl:publicHttps(row.affiliateUrl)}))});
-    }catch {return json({error:input.catalog?'Catálogo temporariamente indisponível.':'Feed temporariamente indisponível.',code:input.catalog?'CATALOG_DATABASE_ERROR':'FEED_DATABASE_ERROR'},503,{'retry-after':'60'});}
+      const offers=[];let filteredOut=0;
+      for(const row of rows){const affiliateUrl=publicHttps(row.affiliateUrl);if(!(Number(row.currentPrice)>0)||!affiliateUrl){filteredOut++;console.warn('[radar-offers-feed] oferta filtrada na saída',JSON.stringify({id:row.id??null,reason:Number(row.currentPrice)>0?'NON_HTTPS_AFFILIATE_URL':'NON_POSITIVE_PRICE'}));continue;}offers.push({...row,imageUrl:publicHttps(row.imageUrl),affiliateUrl});}
+      return json({...common,total,hasMore:input.page*input.limit<total,status:total>0?'live':'empty',...(filteredOut?{filteredOut}:{}),offers});
+    }catch(error){
+      // J4: indisponível ≠ vazio — status/code próprios, total null
+      // (desconhecido) e retry-after; detalhe interno nunca vaza.
+      const rateLimited=Number(error?.status)===429||/\b429\b|rate.?limit|too many requests/i.test(String(error?.code||'')+' '+String(error?.message||''));
+      const retryAfterSeconds=Math.max(5,Math.min(3600,Math.ceil(Number(error?.retryAfterSeconds??error?.retry_after))||60));
+      return json({error:input.catalog?'Catálogo temporariamente indisponível.':'Feed temporariamente indisponível.',status:'unavailable',code:rateLimited?'FEED_RATE_LIMITED':(input.catalog?'CATALOG_DATABASE_ERROR':'FEED_DATABASE_ERROR'),total:null,hasMore:false,offers:[],retryAfterSeconds},503,{'retry-after':String(retryAfterSeconds)});
+    }
   };
 }

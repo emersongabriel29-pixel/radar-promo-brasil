@@ -1,5 +1,5 @@
-import { scheduler } from 'hatchable';
 import { db } from 'lib/radar-db.js';
+import { requestSchedulerNow } from 'lib/scheduler-now.js';
 import { getOrCreateAccount } from 'lib/accounts.js';
 import { httpsUrl } from 'lib/validation.js';
 import { checkEnqueueCapacity } from 'lib/queue-health.js';
@@ -56,7 +56,9 @@ export default async function(req,res){
   const blockedByCapacity=eligibleOffers.length-offers.length;
   if(blockedByCapacity)console.warn('[queue-backpressure] batch blocked by capacity',JSON.stringify({accountId:account.id,groupId,blockedByCapacity,limits:capacity.limits}));
   await db.transaction([{sql:'SELECT id FROM accounts WHERE id=$1 FOR UPDATE',params:[account.id]},...offers.map(o=>({sql:"INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,image_storage_key,mode,priority,batch_id,batch_category_id,idempotency_key) SELECT $1,$2,o.id,$4,'READY',NULL,o.message,o.image_url,o.image_storage_key,'BATCH',0,$5,$6,$7 FROM offers o WHERE o.id=$3 AND o.account_id=$2 AND o.status IN ('APPROVED','PUBLISHED') AND o.affiliate_url LIKE 'https://%' AND o.image_url IS NOT NULL AND NOT EXISTS(SELECT 1 FROM publications p WHERE p.account_id=$2 AND p.offer_id=o.id AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING','WAITING_CONFIRMATION','PUBLISHED')) AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$8 AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$9 ON CONFLICT DO NOTHING RETURNING id",params:[id(),account.id,o.id,groupId,batchId,categoryId||o.categoryId||null,'batch:'+o.id+':'+groupId,capacity.limits.perDestination,capacity.limits.total]}))]);
-  await scheduler.now('/api/jobs/telegram');
+  // J7: scheduler.now manual registrado (quem/quando/tetos do piloto);
+  // fura a janela de observação, nunca os tetos 2/turno e 2/destino/dia.
+  await requestSchedulerNow({route:'/api/jobs/telegram',origin:'batch-send',accountId:account.id,memberId:req.member.id,groupId,batchId});
   const result=(await db.query("SELECT status,count(*)::int AS count FROM publications WHERE account_id=$1 AND batch_id=$2 GROUP BY status",[account.id,batchId])).rows;
   const prepared=result.reduce((sum,row)=>sum+Number(row.count||0),0);
   return res.json({ok:true,batchId,prepared,blockedByCapacity:blockedByCapacity+(offers.length-prepared),queueBackpressure:capacity,results:result,message:'Lote enviado ao agendador. Confira o status por publicação antes de reenviar.'});
