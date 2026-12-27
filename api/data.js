@@ -1,6 +1,6 @@
-import { config } from 'hatchable';
 import { db } from 'lib/radar-db.js';
-import { WHATSAPP_CHANNEL_ENABLED_CONFIG, WHATSAPP_MANUAL_LOCKED_CONFIG, evaluateWhatsappManualSend } from 'lib/whatsapp-destination-core.js';
+import { evaluateWhatsappManualSend } from 'lib/whatsapp-destination-core.js';
+import { loadWhatsappChannelReady, loadWhatsappPilotContainment, recordWhatsappRefusal } from 'lib/whatsapp-containment.js';
 import { getOrCreateAccount as getAccount,starter } from 'lib/accounts.js';
 import { moneyCents,timeValue,colorValue,booleanValue,httpsUrl,mediaUrl } from 'lib/validation.js';
 import { fingerprint as makeFingerprint } from 'lib/automation.js';
@@ -23,15 +23,14 @@ const uid=()=>crypto.randomUUID(),txt=(v,n=500)=>String(v??'').trim().slice(0,n)
 // ligado + API configurada (mesma regra do produtor/entregador); comunidade
 // segue sem entregador. Só presença da chave é checada, nunca o valor.
 async function whatsappChannelReady(){
-  const read=async key=>{try{return await config.get(key);}catch{return null;}};
-  const [enabled,url,key]=await Promise.all([read(WHATSAPP_CHANNEL_ENABLED_CONFIG),read('WHATSAPP_CHANNEL_API_URL'),read('WHATSAPP_CHANNEL_API_KEY')]);
-  return String(enabled??'').trim().toLowerCase()==='true'&&/^https:\/\//i.test(String(url||'').trim())&&String(key||'').trim().length>=16;
+  const channel=await loadWhatsappChannelReady();
+  return channel.channelEnabled&&channel.channelApiConfigured;
 }
 async function whatsappDestinationBlock(platform,destinationType,accountId=null,externalId='',enforceGroup=false){
   if(platform!=='WHATSAPP')return null;
   if(destinationType==='GROUP'){
     if(!enforceGroup)return null;
-    const usable=(await db.query("SELECT id FROM whatsapp_connections WHERE account_id=$1 AND status='ACTIVE' AND external_id<>'' AND group_messaging_supported AND verified_groups @> jsonb_build_array($2::text) AND last_verified_at<=now() AND last_verified_at>now()-interval '24 hours' LIMIT 1",[accountId,String(externalId||'')])).rows[0];
+    const usable=(await db.query("SELECT id FROM whatsapp_connections WHERE account_id=$1 AND status='ACTIVE' AND external_id<>'' AND group_messaging_supported AND verified_groups @> jsonb_build_array($2::text) AND last_verified_at>=now()-interval '24 hours' AND last_verified_at<=now() LIMIT 1",[accountId,String(externalId||'')])).rows[0];
     return usable?null:'Grupo WhatsApp sem conexão verificada nas últimas 24 horas: nada foi enfileirado.';
   }
   if(destinationType==='CHANNEL'&&await whatsappChannelReady())return null;
@@ -127,36 +126,41 @@ export default async function(req,res){
       if(!found||!group)return res.status(400).json({error:'Oferta ou grupo não pertence à sua conta.'});
       if(found.category_id&&group.category_id&&found.category_id!==group.category_id)return res.status(409).json({error:'A categoria da oferta não corresponde à categoria deste grupo. Escolha um destino compatível ou um grupo geral.'});
       if(!['APPROVED','PUBLISHED'].includes(found.status))return res.status(412).json({error:'Aprove a oferta antes de preparar o envio.'});
-      const verifiedPrice=(await db.query("SELECT ph.id FROM offer_price_history ph JOIN offers o ON o.id=ph.offer_id AND o.account_id=ph.account_id WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type='OFFICIAL_API' AND ph.verified_at>now()-interval '24 hours' AND ph.price=o.current_price AND ph.original_price IS NOT DISTINCT FROM o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id AND ph2.source_type='OFFICIAL_API') LIMIT 1",[a.id,offerId])).rows[0];
+      // Contenção piloto + confirmação do avulso antes de qualquer
+      // enfileiramento; recusa registrada em activity_log.
+      let whatsappContainment=null;
+      if(group.platform==='WHATSAPP'){
+        whatsappContainment=await loadWhatsappPilotContainment();
+        const gate=evaluateWhatsappManualSend({platform:group.platform,destinationId:group.id,destinationType:group.destinationType,...whatsappContainment,confirmed:b.confirmWhatsappManual,connectionVerified24h:true,channelReady:true});
+        if(!gate.allowed){await recordWhatsappRefusal(a.id,{code:gate.code,entry:'manual-publication',offerId,groupId,destinationType:group.destinationType});return res.status(gate.status).json({error:gate.message,code:gate.code});}
+      }
+      const verifiedPrice=(await db.query("SELECT ph.id FROM offer_price_history ph JOIN offers o ON o.id=ph.offer_id AND o.account_id=ph.account_id WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type='OFFICIAL_API' AND ph.verified_at>=now()-interval '24 hours' AND ph.verified_at<=now() AND ph.price=o.current_price AND ph.original_price IS NOT DISTINCT FROM o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id AND ph2.source_type='OFFICIAL_API') LIMIT 1",[a.id,offerId])).rows[0];
       if(!verifiedPrice)return res.status(412).json({error:'Envio bloqueado: o preço atual e o preço original precisam ser confirmados pela API oficial nas últimas 24 horas e corresponder aos valores da oferta.'});
       if(b.scheduledAt&&!Number.isFinite(Date.parse(b.scheduledAt)))return res.status(400).json({error:'Data de agendamento inválida.'});
-      // J5: manual de WhatsApp atrás da trava por configuração (padrão
-      // travado) + confirmação explícita; conexão verificada ≤24h/canal
-      // pronto seguem no whatsappDestinationBlock abaixo e o registro vai
-      // na mesma transação do enfileiramento.
-      if(group.platform==='WHATSAPP'){
-        let lockValue=null;try{lockValue=await config.get(WHATSAPP_MANUAL_LOCKED_CONFIG);}catch{}
-        const gate=evaluateWhatsappManualSend({platform:group.platform,destinationType:group.destinationType,lockValue,confirmed:b.confirmWhatsappManual,connectionVerified24h:true,channelReady:true});
-        if(!gate.allowed)return res.status(gate.status).json({error:gate.message,code:gate.code});
+      // Conexão verificada ≤24h (GROUP) / canal pronto (CHANNEL): destino
+      // válido é critério de abertura junto da lista e da flag.
+      const whatsappBlock=await whatsappDestinationBlock(group.platform,group.destinationType,a.id,group.external_id,true);
+      if(whatsappBlock){await recordWhatsappRefusal(a.id,{code:'WHATSAPP_DESTINATION_NOT_READY',entry:'manual-publication',offerId,groupId,destinationType:group.destinationType});return res.status(412).json({error:whatsappBlock,code:'WHATSAPP_DESTINATION_NOT_READY'});}
+      if(group.status!=='ACTIVE'||!String(group.external_id||'').trim()){
+        if(group.platform==='WHATSAPP')await recordWhatsappRefusal(a.id,{code:'WHATSAPP_DESTINATION_INACTIVE',entry:'manual-publication',offerId,groupId,destinationType:group.destinationType});
+        return res.status(412).json({error:'Ative um destino com ID oficial antes de preparar o envio.'});
       }
-      const whatsappBlock=await whatsappDestinationBlock(group.platform,group.destinationType,a.id,group.external_id,true);if(whatsappBlock)return res.status(412).json({error:whatsappBlock});
-      if(group.status!=='ACTIVE'||!String(group.external_id||'').trim())return res.status(412).json({error:'Ative um destino com ID oficial antes de preparar o envio.'});
       const contentType=txt(b.contentType,20)||'PROMOTION';
       if(!['PROMOTION','MESSAGE'].includes(contentType))return res.status(400).json({error:'Tipo de publicação inválido.'});
       if(contentType==='MESSAGE'&&group.platform!=='TELEGRAM')return res.status(412).json({error:'Mensagem sem imagem está disponível neste fluxo apenas para Telegram.'});
       // Freio da fila (2026-12-25): nem o enfileiramento manual passa da
       // profundidade configurada por destino/total (capacidade do entregador).
       const capacity=await checkEnqueueCapacity(db,a.id,groupId,1);
-      if(!capacity.allowed)return res.status(429).json({error:'Fila cheia neste destino ('+capacity.destinationDepth+'/'+capacity.limits.perDestination+', total '+capacity.totalDepth+'/'+capacity.limits.total+'). Aguarde a entrega drenar ou ajuste radar_queue_max_depth_per_destination.',queueBackpressure:capacity});
+      if(!capacity.allowed){if(group.platform==='WHATSAPP')await recordWhatsappRefusal(a.id,{code:'QUEUE_FULL',entry:'manual-publication',offerId,groupId,destinationType:group.destinationType});return res.status(429).json({error:'Fila cheia neste destino ('+capacity.destinationDepth+'/'+capacity.limits.perDestination+', total '+capacity.totalDepth+'/'+capacity.limits.total+'). Aguarde a entrega drenar ou ajuste radar_queue_max_depth_per_destination.',queueBackpressure:capacity});}
       const publicationId=uid();
       const manualTx=await db.transaction([
         {sql:'SELECT id FROM accounts WHERE id=$1 FOR UPDATE',params:[a.id]},
-        {sql:"INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,mode,priority,mention_all,image_storage_key,content_type,idempotency_key) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 WHERE NOT EXISTS(SELECT 1 FROM publications p WHERE p.account_id=$2 AND p.offer_id=$3 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING','WAITING_CONFIRMATION')) AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$15 AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$16 ON CONFLICT DO NOTHING RETURNING id",params:[publicationId,a.id,offerId,groupId,b.scheduledAt?'SCHEDULED':'READY',b.scheduledAt||null,txt(b.message,3000)||found.message,contentType==='MESSAGE'?null:found.image_url,txt(b.mode,30)||'ON_DEMAND',b.priority==='FLASH'?100:0,b.mentionAll==='true',contentType==='MESSAGE'?null:found.image_storage_key,contentType,'manual:'+offerId+':'+groupId+':'+(b.scheduledAt||'now'),capacity.limits.perDestination,capacity.limits.total]},
+        {sql:"INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,mode,priority,mention_all,image_storage_key,content_type,idempotency_key) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 WHERE NOT EXISTS(SELECT 1 FROM publications p WHERE p.account_id=$2 AND p.offer_id=$3 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING','WAITING_CONFIRMATION')) AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$15 AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$16 ON CONFLICT DO NOTHING RETURNING id",params:[publicationId,a.id,offerId,groupId,b.scheduledAt?'SCHEDULED':'READY',b.scheduledAt||null,txt(b.message,3000)||found.message,contentType==='MESSAGE'?null:found.image_url,txt(b.mode,30)||'ON_DEMAND',b.priority==='FLASH'?100:0,b.mentionAll==='true',contentType==='MESSAGE'?null:found.image_storage_key,contentType,txt(b.idempotencyKey,120)?'manual:'+txt(b.idempotencyKey,120):'manual:'+offerId+':'+groupId+':'+(b.scheduledAt||'now'),capacity.limits.perDestination,capacity.limits.total]},
         // Registro do manual de WhatsApp (J5) na mesma transação: só grava
         // se a publicação realmente entrou na fila.
         ...(group.platform==='WHATSAPP'?[{sql:"INSERT INTO activity_log(account_id,event_type,title,details,status) SELECT $1,'WHATSAPP_MANUAL_ENQUEUE','Envio manual de WhatsApp enfileirado',$2,'SUCCESS' WHERE EXISTS(SELECT 1 FROM publications WHERE id=$3 AND account_id=$1)",params:[a.id,'offer='+offerId+' group='+groupId+' type='+group.destinationType+' mode='+(txt(b.mode,30)||'ON_DEMAND')+' scheduledAt='+(b.scheduledAt||'now'),publicationId]}]:[])
       ]);
-      if(!(manualTx.results[1].rows||[]).length)return res.status(409).json({error:'Já existe publicação ativa desta oferta neste destino ou a fila encheu durante o preparo. Nada duplicado foi enfileirado.'});
+      if(!(manualTx.results[1].rows||[]).length){if(group.platform==='WHATSAPP')await recordWhatsappRefusal(a.id,{code:'WHATSAPP_MANUAL_DUPLICATE_OR_FULL',entry:'manual-publication',offerId,groupId,destinationType:group.destinationType});return res.status(409).json({error:'Já existe publicação ativa desta oferta neste destino ou a fila encheu durante o preparo. Nada duplicado foi enfileirado.'});}
       // J7: scheduler.now manual registrado (quem/quando/tetos do piloto);
       // fura a janela de observação, nunca os tetos 2/turno e 2/destino/dia.
       if(group.platform==='TELEGRAM'&&!b.scheduledAt)await requestSchedulerNow({route:'/api/jobs/telegram',origin:'manual-publication',accountId:a.id,memberId:req.member.id,groupId,offerId});
@@ -212,10 +216,30 @@ export default async function(req,res){
       }
       if(entity==='publication'){
         if(status==='PUBLISHED')return res.status(412).json({error:'A entrega precisa ser confirmada pelo conector oficial.'});
-        const current=(await db.query('SELECT status FROM publications WHERE id=$1 AND account_id=$2',[item,a.id])).rows[0];
+        const current=(await db.query('SELECT p.status,p.offer_id AS "offerId",p.group_id AS "groupId",g.platform,g.external_id,g.status AS "groupStatus",g.whatsapp_destination_type AS "destinationType" FROM publications p JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id WHERE p.id=$1 AND p.account_id=$2',[item,a.id])).rows[0];
         if(!current)return res.status(404).json({error:'Registro não encontrado.'});
         if(['PUBLISHED','DISPATCHING'].includes(current.status))return res.status(409).json({error:'Esta publicação já foi enviada ou está em envio.'});
         if(current.status==='WAITING_CONFIRMATION'&&!booleanValue(b.confirmedNotDelivered))return res.status(409).json({error:'Confirme no destino que não houve entrega antes de reenviar.'});
+        // Bypass fechado: PUT READY/SCHEDULED em publicação WhatsApp é
+        // reenfileiramento avulso — mesma contenção piloto, confirmação,
+        // destino válido e registro das outras entradas.
+        if(current.platform==='WHATSAPP'&&['READY','SCHEDULED'].includes(status)){
+          const containment=await loadWhatsappPilotContainment();
+          const gate=evaluateWhatsappManualSend({platform:current.platform,destinationId:current.groupId,destinationType:current.destinationType,...containment,confirmed:b.confirmWhatsappManual,connectionVerified24h:true,channelReady:true});
+          if(!gate.allowed){await recordWhatsappRefusal(a.id,{code:gate.code,entry:'put-publication',offerId:current.offerId,groupId:current.groupId,destinationType:current.destinationType,publicationId:item});return res.status(gate.status).json({error:gate.message,code:gate.code});}
+          const block=await whatsappDestinationBlock(current.platform,current.destinationType,a.id,current.external_id,true);
+          if(block||current.groupStatus!=='ACTIVE'||!String(current.external_id||'').trim()){
+            await recordWhatsappRefusal(a.id,{code:'WHATSAPP_DESTINATION_NOT_READY',entry:'put-publication',offerId:current.offerId,groupId:current.groupId,destinationType:current.destinationType,publicationId:item});
+            return res.status(412).json({error:block||'Ative um destino com ID oficial antes de preparar o envio.',code:'WHATSAPP_DESTINATION_NOT_READY'});
+          }
+          const changed=await db.transaction([
+            {sql:'SELECT id FROM accounts WHERE id=$1 FOR UPDATE',params:[a.id]},
+            {sql:"UPDATE publications SET status=$1,next_attempt_at=NULL,error_message=NULL WHERE id=$2 AND account_id=$3 AND status NOT IN ('PUBLISHED','DISPATCHING') RETURNING id",params:[status,item,a.id]},
+            {sql:"INSERT INTO activity_log(account_id,event_type,title,details,status) SELECT $1,'WHATSAPP_MANUAL_REQUEUE','Reenfileiramento manual de WhatsApp (PUT)',$2,'SUCCESS' WHERE EXISTS(SELECT 1 FROM publications WHERE id=$3 AND account_id=$1 AND status=$4)",params:[a.id,'offer='+(current.offerId||'')+' group='+current.groupId+' type='+current.destinationType+' status='+status,item,status]}
+          ]);
+          if(!(changed.results[1].rows||[]).length)return res.status(404).json({error:'Registro não encontrado.'});
+          return res.json({ok:true});
+        }
       }
       if(entity==='monitor'&&status==='ACTIVE')await canActivateMonitor(a.id,item);
       if(entity==='group'&&status==='ACTIVE'){

@@ -6,6 +6,8 @@ import { eligiblePublication,claimPublication } from 'lib/delivery.js';
 import { moneyCents } from 'lib/validation.js';
 import {offerImage} from 'lib/offer-images.js';
 import {claimNextWhatsapp,reportWhatsappConnection} from 'lib/whatsapp-rotation.js';
+import {loadWhatsappPilotContainment} from 'lib/whatsapp-containment.js';
+import {settleDispatchRecheck} from 'lib/offer-expiry.js';
 import {publicationPrioritySql,discoveryPriorityJoin} from 'lib/publication-priority.js';
 import {trackingUrl,applyTrackingToMessage,DEFAULT_ORIGIN} from 'lib/tracking-link.js';
 
@@ -43,13 +45,26 @@ async function pull(body,eventId,accountId){
   // Never requeue automatically: the provider may already have accepted the message.
   await db.query("UPDATE publications SET status='WAITING_CONFIRMATION',error_message='Claim expirado sem confirmação do worker; verifique o destino antes de reenviar.' WHERE account_id=$1 AND status='DISPATCHING' AND last_attempt_at<now()-interval '5 minutes'",[accountId]);
   const max=Math.max(1,Math.min(20,Number(body.limit)||10));
-  const r=await db.query(`SELECT p.id,p.content_type AS "contentType",p.message,p.image_url AS \"imageUrl\",COALESCE(p.image_storage_key,o.image_storage_key) AS \"imageStorageKey\",p.attempts,p.mention_all AS \"mentionAll\",o.title,o.image_url AS \"offerImageUrl\",o.affiliate_url AS \"affiliateUrl\",o.current_price AS \"currentPrice\",g.name AS \"groupName\",g.external_id AS \"groupExternalId\" FROM publications p LEFT JOIN offers o ON o.id=p.offer_id AND o.account_id=p.account_id ${discoveryPriorityJoin('o','d')} JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id WHERE p.account_id=$1 AND p.status IN ('READY','RETRY') AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now()) AND g.status='ACTIVE' AND g.platform='WHATSAPP' AND g.whatsapp_destination_type='GROUP' AND NULLIF(trim(g.external_id),'') IS NOT NULL AND (p.content_type='MESSAGE' OR p.image_storage_key IS NOT NULL OR o.image_storage_key IS NOT NULL OR o.image_url IS NOT NULL OR lower(split_part(p.image_url, '?', 1)) LIKE ANY (ARRAY['%.jpg','%.jpeg','%.png','%.webp','%.gif','%.avif','%.bmp'])) AND ${eligiblePublication} ORDER BY ${publicationPrioritySql('p','o','d')} DESC,p.created_at,p.id LIMIT $2`,[accountId,max]);
-  const claimedItems=[];
-  for(const item of r.rows){
-    const claimed=await claimNextWhatsapp(item.id,accountId);
-    if(claimed){const originalAffiliate=String(item.affiliateUrl||'').trim(),trackedUrl=trackingUrl(DEFAULT_ORIGIN,item.id)||originalAffiliate,storefrontUrl=(await db.query('SELECT collshp_url FROM storefront_settings WHERE account_id=$1',[accountId])).rows[0]?.collshp_url||'',baseMessage=String(item.message||''),baseMessageTracked=applyTrackingToMessage(baseMessage,originalAffiliate,trackedUrl),message=storefrontUrl&&!baseMessageTracked.includes(storefrontUrl)?baseMessageTracked+String.fromCharCode(10,10)+'Veja mais ofertas na minha vitrine: '+storefrontUrl:baseMessageTracked;claimedItems.push({...item,...claimed,affiliateUrl:originalAffiliate,message,imageUrl:item.contentType==='MESSAGE'?null:await offerImage({...item,imageUrl:item.imageUrl||item.offerImageUrl},{publicAccess:true}),attempts:item.attempts+1,deliveryContract:'rpb.v2'});}
+  // Contenção piloto na seleção e no claim: fila preexistente fora da
+  // lista explícita (ou etapa fechada) não é claimável pela ponte.
+  const containment=await loadWhatsappPilotContainment();
+  if(!containment.pilotOpen||!containment.pilotDestinationIds.length){
+    return {items:[],deferred:0,cancelled:0,whatsappPilot:{open:containment.pilotOpen,allowedDestinations:containment.pilotDestinationIds.length},reason:containment.pilotOpen?'WHATSAPP_PILOT_DESTINATION_NOT_ALLOWED':'WHATSAPP_PILOT_NOT_OPEN'};
   }
-  return {items:claimedItems};
+  const r=await db.query(`SELECT p.id,p.offer_id AS "offerId",p.content_type AS "contentType",p.message,p.image_url AS \"imageUrl\",COALESCE(p.image_storage_key,o.image_storage_key) AS \"imageStorageKey\",p.attempts,p.mention_all AS \"mentionAll\",o.title,o.image_url AS \"offerImageUrl\",o.affiliate_url AS \"affiliateUrl\",o.current_price AS \"currentPrice\",g.name AS \"groupName\",g.external_id AS \"groupExternalId\" FROM publications p LEFT JOIN offers o ON o.id=p.offer_id AND o.account_id=p.account_id ${discoveryPriorityJoin('o','d')} JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id WHERE p.account_id=$1 AND p.status IN ('READY','RETRY') AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now()) AND g.status='ACTIVE' AND g.platform='WHATSAPP' AND g.whatsapp_destination_type='GROUP' AND g.id=ANY($3::text[]) AND NULLIF(trim(g.external_id),'') IS NOT NULL AND (p.content_type='MESSAGE' OR p.image_storage_key IS NOT NULL OR o.image_storage_key IS NOT NULL OR o.image_url IS NOT NULL OR lower(split_part(p.image_url, '?', 1)) LIKE ANY (ARRAY['%.jpg','%.jpeg','%.png','%.webp','%.gif','%.avif','%.bmp'])) AND ${eligiblePublication} ORDER BY ${publicationPrioritySql('p','o','d')} DESC,p.created_at,p.id LIMIT $2`,[accountId,Math.min(80,max*4),containment.pilotDestinationIds]);
+  const claimedItems=[];let deferred=0,cancelled=0;
+  for(const item of r.rows){
+    if(claimedItems.length>=max)break;
+    const claimed=await claimNextWhatsapp(item.id,accountId);
+    if(!claimed)continue;
+    // DISPATCHING de grupo também recheca (block): velho/sem caminho não
+    // é entregue à ponte; RETRY com caminho, CANCELLED terminal sem.
+    // Janela 4x = backfill: barrado não consome a vaga do pull.
+    const recheck=await settleDispatchRecheck({publicationId:item.id,accountId,dispatchToken:claimed.dispatchToken,item});
+    if(recheck.action!=='send'){if(recheck.action==='cancel')cancelled++;else deferred++;continue;}
+    {const originalAffiliate=String(item.affiliateUrl||'').trim(),trackedUrl=trackingUrl(DEFAULT_ORIGIN,item.id)||originalAffiliate,storefrontUrl=(await db.query('SELECT collshp_url FROM storefront_settings WHERE account_id=$1',[accountId])).rows[0]?.collshp_url||'',baseMessage=String(item.message||''),baseMessageTracked=applyTrackingToMessage(baseMessage,originalAffiliate,trackedUrl),message=storefrontUrl&&!baseMessageTracked.includes(storefrontUrl)?baseMessageTracked+String.fromCharCode(10,10)+'Veja mais ofertas na minha vitrine: '+storefrontUrl:baseMessageTracked;claimedItems.push({...item,...claimed,affiliateUrl:originalAffiliate,message,imageUrl:item.contentType==='MESSAGE'?null:await offerImage({...item,imageUrl:item.imageUrl||item.offerImageUrl},{publicAccess:true}),attempts:item.attempts+1,deliveryContract:'rpb.v2'});}
+  }
+  return {items:claimedItems,deferred,cancelled,whatsappPilot:{open:true,allowedDestinations:containment.pilotDestinationIds.length}};
 }
 
 async function result(body,eventId,accountId){

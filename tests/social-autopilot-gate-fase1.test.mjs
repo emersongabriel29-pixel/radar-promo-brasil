@@ -9,7 +9,7 @@ test('social autopilot só seleciona oferta aprovada (automática ou override)',
 test('claim social exige aprovação + preço oficial OFFICIAL_API ≤24h', () => {
   assert.match(src, /offer_price_history ph/);
   assert.match(src, /ph\.source_type='OFFICIAL_API'/);
-  assert.match(src, /ph\.verified_at>now\(\)-interval '24 hours'/);
+  assert.match(src, /ph\.verified_at>=now\(\)-interval '24 hours' AND ph\.verified_at<=now\(\)/);
 });
 
 test('social sem gate comercial/humano: min_score e require_approval legados ignorados', () => {

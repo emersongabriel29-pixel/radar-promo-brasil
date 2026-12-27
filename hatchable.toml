@@ -392,32 +392,46 @@ required = false
 default = "10"
 description = "Piloto: espaçamento mínimo em segundos entre mensagens do mesmo turno."
 
-# WhatsApp CHANNEL: produtor e entregador só usam canal com este flag ligado
-# E a API do canal configurada. GROUP continua pela ponte n8n com conexão
-# verificada. Sem destino entregável, WhatsApp não ocupa o freio.
-# J5 (2026-12-27): trava do envio MANUAL de WhatsApp (publicação manual e
-# recorrência), padrão TRAVADO enquanto Emerson não decide entre trava dura
-# e destinos permitidos. Destravar = salvar "false" no Configure/Setup;
-# mesmo destravado exige confirmação explícita, conexão verificada ≤24h
-# (GROUP) ou canal pronto (CHANNEL) e registro em activity_log. Automático
-# e Telegram não são afetados. Voltar a "true" trava de novo.
+# WhatsApp no modelo Stitch/Emerson (2026-12-27): automático como
+# Telegram/site/app, com avulso em todos os canais. Contenção piloto é
+# porta de etapa (sem destino válido, nada entrega/enfileira), não
+# cadeado permanente. Abrir exige decisão de Emerson: lista explícita de
+# destinos permitidos (IDs internos de promo_groups) + flag de abertura
+# separada, além de destino válido (tipo/permissão/conexão verificada),
+# tetos/freio do piloto, DISPATCHING block e confirmação/idempotência no
+# avulso. Destino válido fora da lista não entrega nem enfileira, no
+# automático ou no manual, por qualquer entrada (inclusive fila antiga).
+[[config]]
+name = "radar_whatsapp_pilot_destination_ids"
+required = false
+default = ""
+description = "Lista explícita do piloto WhatsApp: IDs internos de promo_groups separados por vírgula/espaço. Vazia por padrão = nenhum destino WhatsApp enfileira/entrega nesta etapa."
+
+[[config]]
+name = "radar_whatsapp_pilot_open"
+required = false
+default = "false"
+description = "Abertura da etapa piloto do WhatsApp por decisão de Emerson. false (padrão) = contenção fechada mesmo com destino na lista; true só entrega/enfileira destino válido da lista, com tetos/freio e DISPATCHING block."
+
+# Legada: a trava dura do manual foi substituída pela contenção piloto
+# acima; esta config não abre nem fecha nada sozinha.
 [[config]]
 name = "radar_whatsapp_manual_locked"
 required = false
 default = "true"
-description = "Trava dura do envio manual de WhatsApp por decisão do dono (2026-12-27): manual sempre recusado (423), configuração nenhuma destrava. Função visível; automático/Telegram intactos."
+description = "Legada/inert: substituída pela contenção piloto (radar_whatsapp_pilot_open + radar_whatsapp_pilot_destination_ids). Não destrava nem trava o WhatsApp sozinha."
 
 [[config]]
 name = "radar_dispatch_recheck_stale"
 required = false
 default = "block"
-description = "Rechecagem DISPATCHING por decisão do dono (2026-12-27): block fixo, oferta velha/expirada/preço oficial fora de 24h não entrega e volta a RETRY. Configuração nenhuma volta para off/observe."
+description = "Rechecagem DISPATCHING por decisão do dono (2026-12-27): block fixo em Telegram, WhatsApp grupo (ponte) e canal; oferta velha/expirada/preço oficial fora de 24h não entrega — RETRY com caminho, CANCELLED terminal sem caminho. Configuração nenhuma volta para off/observe."
 
 [[config]]
 name = "radar_whatsapp_channel_enabled"
 required = false
 default = "false"
-description = "Habilita destino WhatsApp CHANNEL (exige também WHATSAPP_CHANNEL_API_URL/KEY e religar o cron do canal por ordem explícita)."
+description = "Habilita destino WhatsApp CHANNEL (hoje fechado; exige também whatsapp_channel_api_url/WHATSAPP_CHANNEL_API_KEY, destino na lista do piloto com a etapa aberta e religar o cron do canal por ordem explícita). Autopilot/coleta/publicação seguem desligados até ordem nova."
 
 # PAUSADO — cron do canal WhatsApp, religar só por ordem explícita de
 # Emerson junto com radar_whatsapp_channel_enabled=true:

@@ -152,11 +152,12 @@ test('J6: rechecagem no disparo em block fixo (decisão de Emerson); velho não 
   for (const raw of [undefined, 'qualquer', 'off', 'observe', 'block']) {
     assert.deepEqual(parseDispatchRecheckConfig(raw), { mode: 'block' }, String(raw));
   }
-  assert.equal(planDispatchRecheck(stale, {}, NOW).action, 'defer');
-  assert.equal(planDispatchRecheck(stale, 'observe', NOW).action, 'defer');
-  assert.equal(planDispatchRecheck(stale, 'off', NOW).action, 'defer');
+  // Expirado nas 48h: terminal CANCELLED, sem zumbi em RETRY.
+  assert.equal(planDispatchRecheck(stale, {}, NOW).action, 'cancel');
+  assert.equal(planDispatchRecheck(stale, 'observe', NOW).action, 'cancel');
+  assert.equal(planDispatchRecheck(stale, 'off', NOW).action, 'cancel');
   const blocked = planDispatchRecheck(stale, 'block', NOW);
-  assert.equal(blocked.action, 'defer');
+  assert.equal(blocked.action, 'cancel');
   assert.equal(blocked.reason, 'STALE_48H_WITHOUT_OFFICIAL_PRICE');
   // Preço oficial de 30h (não vencido nas 48h, mas >24h): block adia.
   const priceOld = { offerId: 'x', offerStatus: 'APPROVED', lastOfficialVerifiedAt: hoursAgo(30), offerCreatedAt: hoursAgo(40) };
@@ -165,14 +166,16 @@ test('J6: rechecagem no disparo em block fixo (decisão de Emerson); velho não 
   const fresh = { offerId: 'x', offerStatus: 'APPROVED', lastOfficialVerifiedAt: hoursAgo(1), offerCreatedAt: hoursAgo(40) };
   assert.equal(planDispatchRecheck(fresh, 'block', NOW).action, 'send');
   assert.equal(planDispatchRecheck({}, 'block', NOW).action, 'send');
-  // Nunca revalidada não conta como preço fresco, mesmo criada agora.
-  assert.equal(planDispatchRecheck(
-    { offerId: 'x', offerStatus: 'APPROVED', offerCreatedAt: hoursAgo(1) }, 'block', NOW).action, 'defer');
-  for (const path of ['api/jobs/telegram.js', 'api/jobs/whatsapp-channel.js']) {
+  // Nunca revalidada: motivo próprio; dentro das 48h aguarda (defer).
+  const never = planDispatchRecheck(
+    { offerId: 'x', offerStatus: 'APPROVED', offerCreatedAt: hoursAgo(1) }, 'block', NOW);
+  assert.equal(never.action, 'defer');
+  assert.equal(never.reason, 'NEVER_REVALIDATED_OFFICIAL_PRICE');
+  for (const path of ['api/jobs/telegram.js', 'api/jobs/whatsapp-channel.js', 'api/n8n/bridge.js']) {
     const job = read(path);
-    assert.match(job, /planDispatchRecheck/, path);
-    assert.match(job, /DISPATCH_RECHECK_STALE/, path);
+    assert.match(job, /settleDispatchRecheck/, path);
   }
+  assert.match(read('lib/offer-expiry.js'), /DISPATCH_RECHECK_CANCELLED/);
   const toml = read('hatchable.toml');
   assert.match(toml, /name = "radar_dispatch_recheck_stale"[\s\S]{0,120}default = "block"/);
 });

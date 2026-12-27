@@ -21,7 +21,7 @@ test('master_v1 + aprovada sem preço oficial ≤24h não é elegível (sem isen
   assert.doesNotMatch(eligiblePublication, /eligibility_policy_version='master_v1' OR/);
   assert.match(eligiblePublication, /p\.offer_id IS NULL OR EXISTS\(SELECT 1 FROM offer_price_history ph/);
   assert.match(eligiblePublication, /ph\.source_type='OFFICIAL_API'/);
-  assert.match(eligiblePublication, /ph\.verified_at IS NOT NULL AND ph\.verified_at>now\(\)-interval '24 hours'/);
+  assert.match(eligiblePublication, /ph\.verified_at IS NOT NULL AND ph\.verified_at>=now\(\)-interval '24 hours' AND ph\.verified_at<=now\(\)/);
   // Snapshot diário nunca satisfaz: só OFFICIAL_API entra no gate.
   assert.doesNotMatch(eligiblePublication, /DAILY_SNAPSHOT/);
 });

@@ -238,7 +238,7 @@ function offersWorkspace(){
 function groupPage(key){
   var fn=VIEW_RENDER[key];
   var banner=key.indexOf("whatsapp")===0
-    ? '<div class="callout csp-margin-bottom-16px" role="note"><b>WhatsApp sem destino válido ainda:</b> as abas ficam operáveis para preparar destinos e conexões; nada é enviado enquanto não houver destino válido.</div>'
+    ? '<div class="callout csp-margin-bottom-16px" role="note"><b>WhatsApp em contenção piloto:</b> modelo automático como Telegram, Site e App, com envio avulso em todos os canais — mas esta etapa só entrega/enfileira para destino válido da lista explícita do piloto, com a abertura ligada por decisão de Emerson. As abas ficam operáveis para preparar destinos e conexões; fora da lista, nada é enviado.</div>'
     : "";
   return banner+(fn&&window[fn]?window[fn]():"");
 }
@@ -392,7 +392,7 @@ function dashboard() {
       ? "Configurado · coleta e publicação desligadas"
       : "Em configuração · coleta e publicação desligadas";
   return (
-    '<section class="hero"><div><div class="eyebrow eyebrow-highlight">RESUMO DA OPERAÇÃO</div><h2>Ofertas e destinos em um só lugar.</h2><p>Seleção automática por ranking, sem avaliação humana. Acompanhe Telegram, WhatsApp (recolhido), Site e App, e confira a fila. Coleta e publicação seguem desligadas até ordem nova.</p><div class="actions"><button type=\"button\" id=\"create-promotion\" class=\"btn\" data-action=\"show(\'offers\')\">Ver ofertas</button><button type="button" id="configure-monitor" class="btn secondary" data-action="show(\'monitoring\')">Configurar monitor</button></div></div><div class="pulsebox"><div class="pulse"><span>Motor de automação</span><i class="dot"></i></div><strong>' +
+    '<section class="hero"><div><div class="eyebrow eyebrow-highlight">RESUMO DA OPERAÇÃO</div><h2>Ofertas e destinos em um só lugar.</h2><p>Seleção automática por ranking, sem avaliação humana. Acompanhe Telegram, WhatsApp (automático e avulso, em contenção piloto), Site e App, e confira a fila. Coleta e publicação seguem desligadas até ordem nova.</p><div class="actions"><button type=\"button\" id=\"create-promotion\" class=\"btn\" data-action=\"show(\'offers\')\">Ver ofertas</button><button type="button" id="configure-monitor" class="btn secondary" data-action="show(\'monitoring\')">Configurar monitor</button></div></div><div class="pulsebox"><div class="pulse"><span>Motor de automação</span><i class="dot"></i></div><strong>' +
     operationStateLabel +
     "</strong><small>" +
     active +
@@ -1288,7 +1288,7 @@ function telegramBotsView() {
     '<div class="card">' + telegramBotsMarkup() + "</div>";
 }
 function whatsappConnectionsView() {
-  return section("Conexões do WhatsApp", "Números cadastrados e revezamento. Sem destino válido, nada é enviado.") +
+  return section("Conexões do WhatsApp", "Números cadastrados e revezamento. Contenção piloto: só destino válido da lista explícita, com a etapa aberta, recebe automático ou avulso.") +
     '<div class="card">' + whatsappConnectionsMarkup() + "</div>";
 }
 // --- Destinos Site e App: somente leitura (Fases 1-2, 2026-12-26) ---
@@ -4210,10 +4210,11 @@ function prepare(id) {
       e.preventDefault();
       var form = Object.fromEntries(new FormData(e.target));
       var destination = D.groups.find(function (g) { return g.id === form.groupId; });
-      // J5: manual de WhatsApp exige confirmação explícita (e a trava por
-      // configuração no servidor, padrão travado). Cancelar não chama a API.
+      // Avulso de WhatsApp exige confirmação explícita; o servidor aplica
+      // a contenção piloto (lista + abertura) e registra a recusa.
+      // Cancelar não chama a API.
       if (destination && destination.platform === "WHATSAPP") {
-        if (!confirmAction("Enfileirar envio manual desta oferta para o WhatsApp \u201c" + destination.name + "\u201d? O envio manual de WhatsApp está travado por decisão do dono: o servidor recusa e nada é enfileirado."))
+        if (!confirmAction("Enfileirar envio avulso desta oferta para o WhatsApp \u201c" + destination.name + "\u201d? Na contenção piloto, só destino válido da lista explícita com a etapa aberta enfileira; fora disso o servidor recusa, registra e nada é enfileirado."))
           return;
         form.confirmWhatsappManual = "true";
       }
@@ -4261,6 +4262,10 @@ async function share(id) {
     o = off(p.offerId),
     g = grp(p.groupId);
   if (!o || !o.imageUrl) return toast("Imagem não encontrada.");
+  // Share nativo não é atalho fora da contenção: destino WhatsApp só
+  // recebe pelo automático/avulso do painel (lista do piloto + abertura).
+  if (g && g.platform === "WHATSAPP")
+    return toast("WhatsApp em contenção piloto: use o envio avulso do painel; o compartilhamento nativo não entrega neste destino.");
   var text =
     (p.message || o.message) + "\n\nDestino: " + (g ? g.name : "Grupo");
   try {
@@ -4271,11 +4276,11 @@ async function share(id) {
       });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ title: o.title, text: text, files: [file] });
-      toast("Compartilhamento aberto. A entrega será confirmada pelo conector.");
+      toast("Compartilhamento aberto no aparelho. Isso não confirma entrega em nenhum destino.");
     } else {
       await navigator.clipboard.writeText(text);
       var affiliateTarget = safeUrl(o.affiliateUrl); if (affiliateTarget) window.open(affiliateTarget, "_blank", "noopener");
-      toast("Texto copiado. Anexe a imagem ao WhatsApp.");
+      toast("Texto copiado. Anexe a imagem no destino que você escolher.");
     }
   } catch (e) {
     if (e.name !== "AbortError") toast("Não foi possível compartilhar.");

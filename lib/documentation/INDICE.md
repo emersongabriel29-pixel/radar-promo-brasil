@@ -1,3 +1,4 @@
+- [Pacote Stitch/Emerson — WhatsApp automático + avulso, contenção piloto (allowlist vazia + abertura fechada) — 27/12/2026](./PACOTE-STITCH-WHATSAPP-CONTENCAO-PILOTO-2026-12-27.md)
 - [Backup restaurável v3 em partes e limites gratuitos — frente B, cron preparado não ativado — 26/12/2026](./BACKUP-E-LIMITES-2026-12-26.md)
 # Documentação oficial — Radar Promo Brasil
 

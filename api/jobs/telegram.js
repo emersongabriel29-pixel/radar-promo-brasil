@@ -11,7 +11,7 @@ import { classifyTelegramDeliveryError, TELEGRAM_MAX_ATTEMPTS } from 'lib/telegr
 import { runQueueWatchdog } from 'lib/queue-health.js';
 import { trackingUrl, applyTrackingToMessage, DEFAULT_ORIGIN } from 'lib/tracking-link.js';
 import { loadPilotConfig } from 'lib/pilot.js';
-import { loadDispatchRecheckConfig, planDispatchRecheck } from 'lib/offer-expiry.js';
+import { loadDispatchRecheckConfig, settleDispatchRecheck } from 'lib/offer-expiry.js';
 import { filterByDestinationDayCap, parsePilotConfig, pilotTurnLimit } from 'lib/pilot-core.js';
 
 export const access = 'scheduler';
@@ -53,7 +53,7 @@ async function claimBatch(accountId, ids) {
 }
 
 async function processAccount(accountId, settings, {deadline=Date.now()+50000,pilot=parsePilotConfig(),dispatchRecheck={mode:'off'}}={}) {
-  const result = { accountId, claimedTurn: true, source: null, processed: 0, published: 0, failed: 0, unconfirmed: 0, skipped: 0, deferred: 0, legacyPromoted: 0 };
+  const result = { accountId, claimedTurn: true, source: null, processed: 0, published: 0, failed: 0, unconfirmed: 0, skipped: 0, deferred: 0, cancelled: 0, claimed: 0, legacyPromoted: 0 };
   const runQuery = async (stage, sql, params) => {
     try { return await db.query(sql, params); }
     catch (error) { if (error && typeof error === 'object') error.schedulerStage = stage; throw error; }
@@ -204,7 +204,7 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
         ))
       ORDER BY ${publicationPrioritySql('p','o','d')} DESC,p.created_at ASC
       LIMIT $3
-    `,[candidateIds,accountId,limit])).rows;
+    `,[candidateIds,accountId,Math.min(200,limit*8)])).rows;
     if (candidates.length) { selected=source; selectedConfig=item; rows=candidates; break; }
     result.skipped++;
   }
@@ -243,43 +243,39 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
     try { tokens.set(connection.id,await configuredBotToken(connection.secretSlot,accountId)); }
     catch (error) { console.error('telegram bot token unavailable',connection.id,String(error?.message||'TOKEN_ERROR').slice(0,100)); }
   }
-  const ids = rows.map(row=>row.id);
-  const claimed = await claimBatch(accountId,ids);
-  rows = rows.filter(item=>claimed.has(item.id)).map(item=>({...item,dispatchToken:claimed.get(item.id)}));
+  // Backfill do turno piloto: pool maior que o teto, claim em ondas.
+  // Item barrado na rechecagem (defer/cancel) não consome a vaga — o
+  // próximo candidato é claimado no mesmo turno. Contadores antes/depois
+  // registrados no resultado e em last_result.
+  result.countersBefore = { turnLimit: batchLimit, selected: rows.length };
   result.processed = 0;
-
-  for (const [itemIndex,item] of rows.entries()) {
-    if(Date.now()+20000>=deadline){result.deferred+=await deferUnsentPublications(db,accountId,rows.slice(itemIndex));break;}
-    // J6: rechecagem no disparo em modo block por decisão de Emerson
-    // (2026-12-27). Em 'observe' (histórico) registrava
-    // alerta e envia; em 'block' item com preço oficial >24h ou vencido
-    // nas 48h não sai: volta a RETRY aguardando revalidação, sem gastar
-    // tentativa. Só consulta quando o modo está ligado.
-    if (dispatchRecheck.mode !== 'off' && item.offerId) {
-      const fresh = (await runQuery('dispatchRecheck', `
-        SELECT o.status AS "offerStatus", o.created_at AS "offerCreatedAt",
-          (SELECT max(ph.verified_at) FROM offer_price_history ph
-            WHERE ph.account_id=o.account_id AND ph.offer_id=o.id
-              AND ph.source_type='OFFICIAL_API' AND ph.verified_at IS NOT NULL
-              AND ph.price=o.current_price
-              AND ph.original_price IS NOT DISTINCT FROM o.original_price) AS "lastOfficialVerifiedAt"
-        FROM offers o WHERE o.id=$1 AND o.account_id=$2`, [item.offerId, accountId])).rows[0];
-      const recheck = planDispatchRecheck({ offerId: item.offerId, ...fresh }, dispatchRecheck);
-      if (recheck.action === 'send_observe') {
-        console.warn('[dispatch-recheck] would defer stale dispatch (observe)', JSON.stringify({
+  let pool = [...rows];
+  while (pool.length && result.processed < batchLimit) {
+    const waveCandidates = pool.splice(0, batchLimit - result.processed);
+    const claimed = await claimBatch(accountId, waveCandidates.map(row => row.id));
+    const wave = waveCandidates.filter(item => claimed.has(item.id))
+      .map(item => ({ ...item, dispatchToken: claimed.get(item.id) }));
+    if (!wave.length) continue;
+    result.claimed += wave.length;
+    for (const [itemIndex, item] of wave.entries()) {
+      if (Date.now() + 20000 >= deadline) {
+        result.deferred += await deferUnsentPublications(db, accountId, wave.slice(itemIndex));
+        pool = [];
+        break;
+      }
+      // Rechecagem DISPATCHING em block: com caminho RETRY, sem caminho
+      // CANCELLED terminal (sem zumbi), nunca entrega velho.
+      const recheck = await settleDispatchRecheck({
+        publicationId: item.id, accountId, dispatchToken: item.dispatchToken, item,
+      });
+      if (recheck.action !== 'send') {
+        console.warn('[dispatch-recheck] ' + recheck.action + ' stale dispatch (block)', JSON.stringify({
           accountId, publicationId: item.id, offerId: item.offerId, reason: recheck.reason,
         }));
-        result.staleObserved = (result.staleObserved || 0) + 1;
-      } else if (recheck.action === 'defer') {
-        await runQuery('deferStaleDispatch', `UPDATE publications SET status='RETRY',attempts=GREATEST(attempts-1,0),next_attempt_at=now()+interval '1 hour',dispatch_token=NULL,error_message=$3 WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4`, [item.id, accountId, 'DISPATCH_RECHECK_STALE: ' + recheck.reason, item.dispatchToken]);
-        console.warn('[dispatch-recheck] deferred stale dispatch (block)', JSON.stringify({
-          accountId, publicationId: item.id, offerId: item.offerId, reason: recheck.reason,
-        }));
-        result.deferred++;
+        if (recheck.action === 'cancel') result.cancelled++; else result.deferred++;
         continue;
       }
-    }
-    result.processed++;
+      result.processed++;
     let sent=false,lastError='Nenhum bot ativo conectado.',lastFailure=null;
     for (const connection of connections) {
       const token=tokens.get(connection.id);
@@ -353,8 +349,11 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
     // Telegram groups are rate-limited to roughly 20 messages/minute; keep a 3.1s gap per message.
     // No piloto, o espaçamento mínimo configurado (padrão 10s) vale entre mensagens do turno.
     const spacingMs=pilot.mode==='pilot'?pilot.messageSpacingSeconds*1000:3100;
-    if (itemIndex<rows.length-1&&Date.now()+20000+spacingMs<deadline) await wait(spacingMs);
+    if ((itemIndex<wave.length-1||pool.length)&&result.processed<batchLimit&&Date.now()+20000+spacingMs<deadline) await wait(spacingMs);
+    }
   }
+  result.countersAfter = { claimed: result.claimed, deferred: result.deferred, cancelled: result.cancelled,
+    processed: result.processed, published: result.published, failed: result.failed, unconfirmed: result.unconfirmed };
 
   const interval = selectedConfig?.intervalMinutes == null ? Number(settings.interval_minutes)||10 : Math.max(1,Math.min(1440,Number(selectedConfig.intervalMinutes)||Number(settings.interval_minutes)||10));
   await runQuery('markTurnComplete', `
@@ -363,12 +362,12 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
         next_turn_at=CASE WHEN $3::integer=60 THEN date_trunc('hour',COALESCE(last_run_at,now()))+interval '1 hour' ELSE COALESCE(last_run_at,now())+($3::text||' minutes')::interval END,
         last_result=$4::jsonb,updated_at=now()
     WHERE account_id=$1
-  `,[accountId,selected,interval,JSON.stringify({status:'PROCESSED',source:selected,processed:result.processed,published:result.published,failed:result.failed,unconfirmed:result.unconfirmed,intervalMinutes:interval})]);
+  `,[accountId,selected,interval,JSON.stringify({status:'PROCESSED',source:selected,processed:result.processed,published:result.published,failed:result.failed,unconfirmed:result.unconfirmed,deferred:result.deferred,cancelled:result.cancelled,countersBefore:result.countersBefore,countersAfter:result.countersAfter,intervalMinutes:interval})]);
   return result;
 }
 
 export default async function handler(req,res) {
-  const totals={accounts:0,turns:0,processed:0,published:0,failed:0,unconfirmed:0,skipped:0,legacyPromoted:0,deferred:0,results:[]};
+  const totals={accounts:0,turns:0,processed:0,published:0,failed:0,unconfirmed:0,skipped:0,legacyPromoted:0,deferred:0,cancelled:0,results:[]};
   const deadline=Date.now()+50000;
   try {
     // Dry-run real (Frente A): testar a fila sem publicar. Nenhuma escrita,
@@ -413,7 +412,7 @@ export default async function handler(req,res) {
       totals.turns++;
       try{
         const result=await processAccount(row.account_id,claimed,{deadline,pilot,dispatchRecheck});
-        totals.accounts++;totals.processed+=result.processed;totals.published+=result.published;totals.failed+=result.failed;totals.unconfirmed+=result.unconfirmed;totals.skipped+=result.skipped;totals.legacyPromoted+=result.legacyPromoted;totals.deferred+=result.deferred||0;
+        totals.accounts++;totals.processed+=result.processed;totals.published+=result.published;totals.failed+=result.failed;totals.unconfirmed+=result.unconfirmed;totals.skipped+=result.skipped;totals.legacyPromoted+=result.legacyPromoted;totals.deferred+=result.deferred||0;totals.cancelled+=result.cancelled||0;
         totals.results.push(result);
       }catch(error){
         totals.failed++;

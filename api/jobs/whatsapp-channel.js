@@ -7,9 +7,9 @@ import { cacheOfferImage } from 'lib/offer-images.js';
 import { formatPromo } from 'lib/promo-message.js';
 import { trackingUrl, applyTrackingToMessage } from 'lib/tracking-link.js';
 import { loadPilotConfig } from 'lib/pilot.js';
-import { pilotTurnLimit } from 'lib/pilot-core.js';
-import { WHATSAPP_CHANNEL_ENABLED_CONFIG } from 'lib/whatsapp-destination-core.js';
-import { loadDispatchRecheckConfig, planDispatchRecheck } from 'lib/offer-expiry.js';
+import { filterByDestinationDayCap, pilotTurnLimit } from 'lib/pilot-core.js';
+import { loadWhatsappChannelReady, loadWhatsappPilotContainment } from 'lib/whatsapp-containment.js';
+import { settleDispatchRecheck } from 'lib/offer-expiry.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -21,11 +21,19 @@ export default async function(req, res) {
   // regra); GROUP é entregue pela ponte n8n. Sem flag, nada é claimado.
   // Modo piloto limita o turno; dry-run é prévia sem claim/envio.
   const pilot = await loadPilotConfig();
-  let channelEnabled = false;
-  try { channelEnabled = String(await config.get(WHATSAPP_CHANNEL_ENABLED_CONFIG) ?? '').trim().toLowerCase() === 'true'; } catch {}
+  // Hoje: canal fechado (flag/API/cron) e contenção piloto fechada por
+  // padrão. Abrir exige decisão de Emerson nas duas frentes + destino na
+  // lista explícita; fila preexistente fora da lista não é claimável.
+  const [channel, containment] = await Promise.all([
+    loadWhatsappChannelReady(), loadWhatsappPilotContainment(),
+  ]);
+  const channelEnabled = channel.channelEnabled && channel.channelApiConfigured;
   const dryRun = req.body?.dryRun === true || pilot.mode === 'dry-run';
-  if (!channelEnabled && !dryRun) {
-    return res.json({ processed: 0, published: 0, failed: 0, unconfirmed: 0, waitingConnection: 0, channelEnabled: false, reason: 'CHANNEL_NOT_ENABLED' });
+  const pilotState = { open: containment.pilotOpen, allowedDestinations: containment.pilotDestinationIds.length };
+  if (!dryRun && (!channelEnabled || !containment.pilotOpen || !containment.pilotDestinationIds.length)) {
+    return res.json({ processed: 0, published: 0, failed: 0, unconfirmed: 0, waitingConnection: 0, deferred: 0, cancelled: 0,
+      channelEnabled, whatsappPilot: pilotState,
+      reason: !channelEnabled ? 'CHANNEL_NOT_ENABLED' : (!containment.pilotOpen ? 'WHATSAPP_PILOT_NOT_OPEN' : 'WHATSAPP_PILOT_DESTINATION_NOT_ALLOWED') });
   }
   const turnLimit = Math.max(1, pilotTurnLimit(14, pilot));
   const origin = String(await config.get('public_app_url') || 'https://radar-promo-brasil.hatchable.site').replace(/\/$/, '');
@@ -36,7 +44,7 @@ export default async function(req, res) {
       o.image_url AS "offerImageUrl", o.title AS "offerTitle", o.source,
       o.current_price AS "currentPrice", o.original_price AS "originalPrice",
       o.affiliate_url AS "affiliateUrl", o.coupon_code AS "couponCode", o.coupon_url AS "couponUrl",
-      c.name AS "category", d.raw_data AS "promoMetadata", g.external_id AS "groupExternalId"
+      c.name AS "category", d.raw_data AS "promoMetadata", g.id AS "groupId", g.external_id AS "groupExternalId"
     FROM publications p
     LEFT JOIN offers o ON o.id=p.offer_id AND o.account_id=p.account_id
     ${discoveryPriorityJoin('o','d')}
@@ -46,35 +54,45 @@ export default async function(req, res) {
       AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now())
       AND g.status='ACTIVE' AND g.platform='WHATSAPP'
       AND g.whatsapp_destination_type='CHANNEL'
+      AND g.id=ANY($1::text[])
       AND NULLIF(trim(g.external_id),'') IS NOT NULL
       AND ${eligiblePublication}
     ORDER BY ${publicationPrioritySql('p','o','d')} DESC,p.created_at
-    LIMIT ${turnLimit}
-  `)).rows;
-  if (dryRun) {
-    return res.json({ dryRun: true, sideEffects: false, channelEnabled, pilot: { mode: pilot.mode, maxPerTurn: pilot.maxPerTurn }, wouldDeliverThisTurn: rows.length, processed: 0, published: 0, failed: 0, unconfirmed: 0, waitingConnection: 0 });
+    LIMIT ${Math.min(200, turnLimit * 8)}
+  `, [containment.pilotDestinationIds])).rows;
+  // Teto piloto por destino/dia também no canal (mesma regra do Telegram).
+  let candidates = rows;
+  if (pilot.mode === 'pilot' && candidates.length) {
+    const groupIds = [...new Set(candidates.map(row => row.groupId))];
+    const delivered = (await db.query(`
+      SELECT group_id,count(*)::int AS delivered FROM publications
+      WHERE group_id=ANY($1::text[]) AND status='PUBLISHED'
+        AND published_at >= (date_trunc('day',now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')
+      GROUP BY group_id`, [groupIds])).rows;
+    candidates = filterByDestinationDayCap(candidates,
+      Object.fromEntries(delivered.map(row => [row.group_id, row.delivered])), pilot);
   }
-  let processed = 0, published = 0, failed = 0, unconfirmed = 0, waitingConnection = 0;
-  for (const item of rows) {
-    const claim = await claimPublication(db, item.id, item.accountId);
+  const countersBefore = { turnLimit, selected: rows.length, afterDayCap: candidates.length };
+  if (dryRun) {
+    return res.json({ dryRun: true, sideEffects: false, channelEnabled, whatsappPilot: pilotState,
+      pilot: { mode: pilot.mode, maxPerTurn: pilot.maxPerTurn },
+      wouldDeliverThisTurn: channelEnabled && containment.pilotOpen ? Math.min(candidates.length, turnLimit) : 0,
+      countersBefore, processed: 0, published: 0, failed: 0, unconfirmed: 0, waitingConnection: 0, deferred: 0, cancelled: 0 });
+  }
+  let processed = 0, published = 0, failed = 0, unconfirmed = 0, waitingConnection = 0, deferred = 0, cancelled = 0, claimed = 0;
+  // Backfill: janela 8x o turno; item barrado na rechecagem não consome
+  // a vaga do piloto — o próximo candidato entra no mesmo turno.
+  for (const item of candidates) {
+    if (processed >= turnLimit) break;
+    const claim = await claimPublication(db, item.id, item.accountId, null, { whatsappPilot: containment });
     if (!claim) continue;
-    // DISPATCHING velho não entrega (decisão de Emerson, 2026-12-27):
-    // rechecagem block antes do envio, igual ao Telegram.
-    if (item.offerId) {
-      const fresh = (await db.query(`
-        SELECT o.status AS "offerStatus", o.created_at AS "offerCreatedAt",
-          (SELECT max(ph.verified_at) FROM offer_price_history ph
-            WHERE ph.account_id=o.account_id AND ph.offer_id=o.id
-              AND ph.source_type='OFFICIAL_API' AND ph.verified_at IS NOT NULL
-              AND ph.price=o.current_price
-              AND ph.original_price IS NOT DISTINCT FROM o.original_price) AS "lastOfficialVerifiedAt"
-        FROM offers o WHERE o.id=$1 AND o.account_id=$2`, [item.offerId, item.accountId])).rows[0];
-      const recheck = planDispatchRecheck({ offerId: item.offerId, ...fresh }, await loadDispatchRecheckConfig());
-      if (recheck.action === 'defer') {
-        await db.query("UPDATE publications SET status='RETRY',attempts=GREATEST(attempts-1,0),next_attempt_at=now()+interval '1 hour',dispatch_token=<redacted>,error_message=$3 WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=<redacted>",
-          [item.id, item.accountId, 'DISPATCH_RECHECK_STALE: ' + recheck.reason, claim.dispatchToken]);
-        continue;
-      }
+    claimed++;
+    const recheck = await settleDispatchRecheck({
+      publicationId: item.id, accountId: item.accountId, dispatchToken: claim.dispatchToken, item,
+    });
+    if (recheck.action !== 'send') {
+      if (recheck.action === 'cancel') cancelled++; else deferred++;
+      continue;
     }
     processed++;
     try {
@@ -121,5 +139,7 @@ export default async function(req, res) {
       if (status === 'WAITING_CONNECTION') waitingConnection++; else failed++;
     }
   }
-  return res.json({ processed, published, failed, unconfirmed, waitingConnection });
+  return res.json({ processed, published, failed, unconfirmed, waitingConnection, deferred, cancelled,
+    channelEnabled, whatsappPilot: pilotState,
+    countersBefore, countersAfter: { claimed, deferred, cancelled, processed, published, failed, unconfirmed, waitingConnection } });
 }

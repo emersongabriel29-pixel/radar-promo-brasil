@@ -103,25 +103,25 @@ const verifiedConnection = {
 };
 
 test('GROUP só é entregável com conexão verificada ≤24h (mesmo predicado do claim)', () => {
-  assert.equal(isDeliverableWhatsappDestination(group, { connections: [verifiedConnection], now }).deliverable, true);
-  assert.equal(isDeliverableWhatsappDestination(group, { connections: [], now }).reason, 'GROUP_WITHOUT_VERIFIED_CONNECTION');
+  assert.equal(isDeliverableWhatsappDestination(group, { connections: [verifiedConnection], now, pilotOpen: true, pilotDestinationIds: ['g1'] }).deliverable, true);
+  assert.equal(isDeliverableWhatsappDestination(group, { connections: [], now, pilotOpen: true, pilotDestinationIds: ['g1','c1'] }).reason, 'GROUP_WITHOUT_VERIFIED_CONNECTION');
   const stale = { ...verifiedConnection, last_verified_at: '2026-12-24T10:00:00-03:00' };
-  assert.equal(isDeliverableWhatsappDestination(group, { connections: [stale], now }).deliverable, false);
+  assert.equal(isDeliverableWhatsappDestination(group, { connections: [stale], now, pilotOpen: true, pilotDestinationIds: ['g1'] }).deliverable, false);
   const otherGroup = { ...verifiedConnection, verified_groups: ['outro@g.us'] };
-  assert.equal(isDeliverableWhatsappDestination(group, { connections: [otherGroup], now }).deliverable, false);
+  assert.equal(isDeliverableWhatsappDestination(group, { connections: [otherGroup], now, pilotOpen: true, pilotDestinationIds: ['g1'] }).deliverable, false);
 });
 
 test('CHANNEL só é entregável com flag ligado e API configurada; COMMUNITY nunca', () => {
-  assert.equal(isDeliverableWhatsappDestination(channel, { now }).reason, 'CHANNEL_NOT_ENABLED');
-  assert.equal(isDeliverableWhatsappDestination(channel, { now, channelEnabled: true }).reason, 'CHANNEL_API_NOT_CONFIGURED');
-  assert.equal(isDeliverableWhatsappDestination(channel, { now, channelEnabled: true, channelApiConfigured: true }).deliverable, true);
+  assert.equal(isDeliverableWhatsappDestination(channel, { now, pilotOpen: true, pilotDestinationIds: ['c1'] }).reason, 'CHANNEL_NOT_ENABLED');
+  assert.equal(isDeliverableWhatsappDestination(channel, { now, channelEnabled: true, pilotOpen: true, pilotDestinationIds: ['c1'] }).reason, 'CHANNEL_API_NOT_CONFIGURED');
+  assert.equal(isDeliverableWhatsappDestination(channel, { now, channelEnabled: true, channelApiConfigured: true, pilotOpen: true, pilotDestinationIds: ['c1','m1'] }).deliverable, true);
   const community = { ...channel, id: 'm1', whatsapp_destination_type: 'COMMUNITY' };
-  assert.equal(isDeliverableWhatsappDestination(community, { now, channelEnabled: true, channelApiConfigured: true }).deliverable, false);
+  assert.equal(isDeliverableWhatsappDestination(community, { now, channelEnabled: true, channelApiConfigured: true, pilotOpen: true, pilotDestinationIds: ['c1','m1'] }).deliverable, false);
 });
 
 test('sem destino válido, WhatsApp fica fora da fila e não ocupa o freio', () => {
   const offer = { category_id: 'cat-gerais' };
-  const selection = selectWhatsappDestination([group, channel], offer, { connections: [], now });
+  const selection = selectWhatsappDestination([group, channel], offer, { connections: [], now, pilotOpen: true, pilotDestinationIds: ['g1','c1'] });
   assert.equal(selection.group, null);
   // Produtor sem candidato WhatsApp: o plano do freio só tem o Telegram.
   const candidates = [{ offer_id: 'o1', group_id: 'telegram-geral', idempotency_key: 'k1', priority: 50, tier: 0 }];
@@ -130,7 +130,7 @@ test('sem destino válido, WhatsApp fica fora da fila e não ocupa o freio', () 
   assert.equal(plan.depthsAfter['g1'] ?? 0, 0);
   assert.equal(plan.depthsAfter['c1'] ?? 0, 0);
   // Com conexão verificada, o GROUP volta a ser selecionável.
-  const ok = selectWhatsappDestination([group, channel], offer, { connections: [verifiedConnection], now });
+  const ok = selectWhatsappDestination([group, channel], offer, { connections: [verifiedConnection], now, pilotOpen: true, pilotDestinationIds: ['g1'] });
   assert.equal(ok.group.id, 'g1');
   assert.equal(ok.type, 'GROUP');
 });
@@ -140,10 +140,11 @@ test('contrato: produtor, entregador de canal, manual e recorrência usam a mesm
   assert.match(autopilot, /selectWhatsappDestination/);
   assert.doesNotMatch(autopilot, /whatsapp_destination_type='GROUP'/);
   const channelJob = read('api/jobs/whatsapp-channel.js');
-  assert.match(channelJob, /WHATSAPP_CHANNEL_ENABLED_CONFIG/);
+  assert.match(channelJob, /loadWhatsappChannelReady/);
+  assert.match(channelJob, /loadWhatsappPilotContainment/);
   assert.match(channelJob, /pilotTurnLimit\(14, pilot\)/);
   assert.match(read('api/data.js'), /whatsappDestinationBlock/);
-  assert.match(read('lib/recurrences.js'), /WHATSAPP_CHANNEL_ENABLED_CONFIG/);
+  assert.match(read('lib/recurrences.js'), /loadWhatsappChannelReady/);
   const toml = read('hatchable.toml');
   assert.match(toml, /name = "radar_whatsapp_channel_enabled"[\s\S]*?default = "false"/);
   assert.match(toml, /# path = "\/api\/jobs\/whatsapp-channel"/, 'cron do canal só como template comentado');

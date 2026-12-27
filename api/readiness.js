@@ -19,7 +19,7 @@ export default async function(req,res){
     db.query("SELECT count(*)::int AS n FROM queues WHERE account_id=$1 AND status='ACTIVE'",[a]),
     db.query("SELECT count(*)::int AS n FROM marketplace_rules WHERE account_id=$1 AND status='ACTIVE' AND NULLIF(trim(affiliate_tag),'') IS NOT NULL",[a]),
     db.query("SELECT count(*)::int AS n FROM telegram_connections WHERE account_id=$1 AND status='ACTIVE'",[a]),
-    db.query("SELECT count(*)::int AS n FROM whatsapp_connections WHERE account_id=$1 AND status='ACTIVE' AND phone_number<>'' AND group_messaging_supported AND last_verified_at>now()-interval '24 hours' AND EXISTS(SELECT 1 FROM promo_groups g WHERE g.account_id=$1 AND g.status='ACTIVE' AND g.platform='WHATSAPP' AND verified_groups @> jsonb_build_array(g.external_id))",[a]),
+    db.query("SELECT count(*)::int AS n FROM whatsapp_connections WHERE account_id=$1 AND status='ACTIVE' AND phone_number<>'' AND group_messaging_supported AND last_verified_at>=now()-interval '24 hours' AND last_verified_at<=now() AND EXISTS(SELECT 1 FROM promo_groups g WHERE g.account_id=$1 AND g.status='ACTIVE' AND g.platform='WHATSAPP' AND verified_groups @> jsonb_build_array(g.external_id))",[a]),
     db.query("SELECT count(*)::int AS n FROM autopilot_rules WHERE account_id=$1 AND status='ACTIVE'",[a]),
     db.query('SELECT published FROM storefront_settings WHERE account_id=$1',[a]),
     db.query('SELECT incident_email AS email FROM account_security_settings WHERE account_id=$1',[a]),
@@ -42,7 +42,7 @@ export default async function(req,res){
   const aiReady=['TESTED','READY'].includes(health.ai?.status)&&Boolean(health.ai?.lastCheckedAt)&&Date.parse(health.ai.lastCheckedAt)>Date.now()-30*86400000;
   const deliveryProof=q[11].rows[0].n>0;
   const deliveryReady=telegram>0||whatsapp>0;
-  const verifiedPriceCount=(await db.query("SELECT count(DISTINCT ph.offer_id)::int AS n FROM offer_price_history ph JOIN offers o ON o.id=ph.offer_id AND o.account_id=ph.account_id WHERE ph.account_id=$1 AND ph.source_type='OFFICIAL_API' AND ph.verified_at IS NOT NULL AND ph.verified_at>now()-interval '24 hours' AND ph.original_price IS NOT NULL AND ph.price=o.current_price AND ph.original_price=o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id AND ph2.source_type='OFFICIAL_API')",[a])).rows[0].n;
+  const verifiedPriceCount=(await db.query("SELECT count(DISTINCT ph.offer_id)::int AS n FROM offer_price_history ph JOIN offers o ON o.id=ph.offer_id AND o.account_id=ph.account_id WHERE ph.account_id=$1 AND ph.source_type='OFFICIAL_API' AND ph.verified_at IS NOT NULL AND ph.verified_at>=now()-interval '24 hours' AND ph.verified_at<=now() AND ph.original_price IS NOT NULL AND ph.price=o.current_price AND ph.original_price=o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id AND ph2.source_type='OFFICIAL_API')",[a])).rows[0].n;
   const autopilotReady=rules>0&&offers>0&&groups>0&&marketplaces>0&&deliveryReady&&verifiedPriceCount>0;
   const core=[
     item('database','Banco de dados',true,'Consultas desta conta concluídas nesta verificação.'),

@@ -40,7 +40,7 @@ export default async function(req, res) {
       SELECT 1 FROM offer_price_history ph
       WHERE ph.account_id=o.account_id AND ph.offer_id=o.id
         AND ph.source_type='OFFICIAL_API'
-        AND ph.verified_at > now()-interval '24 hours'
+        AND ph.verified_at >= now()-interval '24 hours' AND ph.verified_at <= now()
         AND ph.price=o.current_price
         AND ph.original_price IS NOT DISTINCT FROM o.original_price
         AND ph.verified_at=(

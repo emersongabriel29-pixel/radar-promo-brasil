@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPublicFeedHandler, classifyFeedError, filterPublishableOffers } from '../lib/public-offers-feed.js';
-import { isWhatsappManualLocked, evaluateWhatsappManualSend, WHATSAPP_MANUAL_LOCKED_CONFIG } from '../lib/whatsapp-destination-core.js';
+import { isWhatsappManualLocked, evaluateWhatsappManualSend, WHATSAPP_PILOT_DESTINATION_IDS_CONFIG, WHATSAPP_PILOT_OPEN_CONFIG } from '../lib/whatsapp-destination-core.js';
 import { createKeyedRateLimiter, enforcePublicRateLimit } from '../lib/security.js';
 
 const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
@@ -157,54 +157,44 @@ test('J4 offers-feed com token e handler legado seguem o mesmo contrato', () => 
   assert.match(legacy, /total:null/);
 });
 
-// ---------- J5: trava do manual de WhatsApp ----------
+// ---------- J5 revisado: contenção piloto (Stitch/Emerson) ----------
 
-test('J5 trava dura: nenhum valor de configuração destrava (decisão de Emerson)', () => {
-  assert.equal(WHATSAPP_MANUAL_LOCKED_CONFIG, 'radar_whatsapp_manual_locked');
-  for (const value of [undefined, null, '', 'true', 'TRUE', '1', 'sim', 'unlocked', ' false ']) {
-    assert.equal(isWhatsappManualLocked(value), true, String(value));
-  }
-  assert.equal(isWhatsappManualLocked('false'), true);
-  assert.equal(isWhatsappManualLocked('FALSE'), true);
+test('contenção piloto: lista vazia e abertura fechada por padrão', () => {
+  assert.equal(WHATSAPP_PILOT_DESTINATION_IDS_CONFIG, 'radar_whatsapp_pilot_destination_ids');
+  assert.equal(WHATSAPP_PILOT_OPEN_CONFIG, 'radar_whatsapp_pilot_open');
+  assert.equal(isWhatsappManualLocked({}), true);
+  assert.equal(isWhatsappManualLocked({ pilotOpen: true, pilotDestinationIds: [], destinationId: 'g1' }), true);
+  assert.equal(isWhatsappManualLocked({ pilotOpen: false, pilotDestinationIds: ['g1'], destinationId: 'g1' }), true);
+  assert.equal(isWhatsappManualLocked({ pilotOpen: true, pilotDestinationIds: ['g1'], destinationId: 'g1' }), false);
   const toml = read('hatchable.toml');
-  assert.match(toml, /name = "radar_whatsapp_manual_locked"[\s\S]{0,120}default = "true"/);
+  assert.match(toml, /name = "radar_whatsapp_pilot_destination_ids"[\s\S]{0,120}default = ""/);
+  assert.match(toml, /name = "radar_whatsapp_pilot_open"[\s\S]{0,120}default = "false"/);
 });
 
-test('J5 travado recusa manual WhatsApp mesmo com confirmação e conexão ok', () => {
-  const gate = evaluateWhatsappManualSend({
-    platform: 'WHATSAPP', destinationType: 'GROUP', lockValue: undefined,
-    confirmed: true, connectionVerified24h: true, channelReady: true,
-  });
-  assert.equal(gate.allowed, false);
-  assert.equal(gate.code, 'WHATSAPP_MANUAL_LOCKED');
-  assert.equal(gate.status, 423);
+test('avulso WhatsApp: fechado/fora da lista recusa; aberto+lista+confirmação+conexão permite', () => {
+  const base = { platform: 'WHATSAPP', destinationId: 'g1', destinationType: 'GROUP', confirmed: true, connectionVerified24h: true, channelReady: true };
+  assert.equal(evaluateWhatsappManualSend(base).code, 'WHATSAPP_PILOT_NOT_OPEN');
+  assert.equal(evaluateWhatsappManualSend({ ...base, pilotOpen: true, pilotDestinationIds: ['outro'] }).code, 'WHATSAPP_PILOT_DESTINATION_NOT_ALLOWED');
+  assert.equal(evaluateWhatsappManualSend({ ...base, pilotOpen: true, pilotDestinationIds: ['g1'] }).allowed, true);
+  assert.equal(evaluateWhatsappManualSend({ ...base, pilotOpen: true, pilotDestinationIds: ['g1'], confirmed: false }).code, 'WHATSAPP_MANUAL_CONFIRMATION_REQUIRED');
+  assert.equal(evaluateWhatsappManualSend({ ...base, pilotOpen: true, pilotDestinationIds: ['g1'], connectionVerified24h: false }).code, 'WHATSAPP_GROUP_CONNECTION_UNVERIFIED');
 });
 
-test('J5 mesmo com false/confirmação/conexão ok, manual WhatsApp é recusado', () => {
-  const base = { platform: 'WHATSAPP', destinationType: 'GROUP', lockValue: 'false', confirmed: true, connectionVerified24h: true, channelReady: true };
-  for (const variant of [base, { ...base, confirmed: undefined }, { ...base, connectionVerified24h: false },
-    { ...base, destinationType: 'CHANNEL' }, { ...base, destinationType: 'COMMUNITY' }]) {
-    const gate = evaluateWhatsappManualSend(variant);
-    assert.equal(gate.allowed, false);
-    assert.equal(gate.code, 'WHATSAPP_MANUAL_LOCKED');
-    assert.equal(gate.status, 423);
-  }
+test('Telegram manual não é afetado pela contenção', () => {
+  assert.equal(evaluateWhatsappManualSend({ platform: 'TELEGRAM' }).allowed, true);
 });
 
-test('J5 Telegram manual não é afetado pela trava', () => {
-  assert.equal(evaluateWhatsappManualSend({ platform: 'TELEGRAM', lockValue: undefined }).allowed, true);
-});
-
-test('J5 fiação: data.js trava+confirma+registra; recorrência trava; painel confirma', () => {
+test('fiação: data.js contenção+confirma+registra recusa; recorrência contenção; painel confirma', () => {
   const data = read('api/data.js');
   assert.match(data, /evaluateWhatsappManualSend/);
   assert.match(data, /confirmWhatsappManual/);
   assert.match(data, /WHATSAPP_MANUAL_ENQUEUE/);
-  assert.match(data, /INSERT INTO activity_log\(account_id,event_type,title,details,status\) SELECT/);
+  assert.match(data, /recordWhatsappRefusal/);
+  assert.match(data, /put-publication/);
   const recurrences = read('lib/recurrences.js');
-  assert.match(recurrences, /isWhatsappManualLocked/);
-  assert.match(recurrences, /WHATSAPP_MANUAL_LOCKED/);
+  assert.match(recurrences, /evaluateWhatsappPilotContainment/);
+  assert.match(recurrences, /recordWhatsappRefusal/);
   const panel = read('public/radar.js');
   assert.match(panel, /confirmWhatsappManual = "true"/);
-  assert.match(panel, /travado por decisão do dono/);
+  assert.match(panel, /contenção piloto/);
 });
