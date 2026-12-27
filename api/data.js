@@ -25,8 +25,13 @@ async function whatsappChannelReady(){
   const [enabled,url,key]=await Promise.all([read(WHATSAPP_CHANNEL_ENABLED_CONFIG),read('WHATSAPP_CHANNEL_API_URL'),read('WHATSAPP_CHANNEL_API_KEY')]);
   return String(enabled??'').trim().toLowerCase()==='true'&&/^https:\/\//i.test(String(url||'').trim())&&String(key||'').trim().length>=16;
 }
-async function whatsappDestinationBlock(platform,destinationType){
-  if(platform!=='WHATSAPP'||destinationType==='GROUP')return null;
+async function whatsappDestinationBlock(platform,destinationType,accountId=null,externalId='',enforceGroup=false){
+  if(platform!=='WHATSAPP')return null;
+  if(destinationType==='GROUP'){
+    if(!enforceGroup)return null;
+    const usable=(await db.query("SELECT id FROM whatsapp_connections WHERE account_id=$1 AND status='ACTIVE' AND external_id<>'' AND group_messaging_supported AND verified_groups @> jsonb_build_array($2::text) AND last_verified_at<=now() AND last_verified_at>now()-interval '24 hours' LIMIT 1",[accountId,String(externalId||'')])).rows[0];
+    return usable?null:'Grupo WhatsApp sem conexão verificada nas últimas 24 horas: nada foi enfileirado.';
+  }
   if(destinationType==='CHANNEL'&&await whatsappChannelReady())return null;
   return destinationType==='CHANNEL'
     ? 'Canal WhatsApp ainda não está habilitado: ligue radar_whatsapp_channel_enabled e configure a API do canal antes de usar este destino.'
@@ -119,7 +124,7 @@ export default async function(req,res){
       const verifiedPrice=(await db.query("SELECT ph.id FROM offer_price_history ph JOIN offers o ON o.id=ph.offer_id AND o.account_id=ph.account_id WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type='OFFICIAL_API' AND ph.verified_at>now()-interval '24 hours' AND ph.price=o.current_price AND ph.original_price IS NOT DISTINCT FROM o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id AND ph2.source_type='OFFICIAL_API') LIMIT 1",[a.id,offerId])).rows[0];
       if(!verifiedPrice)return res.status(412).json({error:'Envio bloqueado: o preço atual e o preço original precisam ser confirmados pela API oficial nas últimas 24 horas e corresponder aos valores da oferta.'});
       if(b.scheduledAt&&!Number.isFinite(Date.parse(b.scheduledAt)))return res.status(400).json({error:'Data de agendamento inválida.'});
-      const whatsappBlock=await whatsappDestinationBlock(group.platform,group.destinationType);if(whatsappBlock)return res.status(412).json({error:whatsappBlock});
+      const whatsappBlock=await whatsappDestinationBlock(group.platform,group.destinationType,a.id,group.external_id,true);if(whatsappBlock)return res.status(412).json({error:whatsappBlock});
       if(group.status!=='ACTIVE'||!String(group.external_id||'').trim())return res.status(412).json({error:'Ative um destino com ID oficial antes de preparar o envio.'});
       const contentType=txt(b.contentType,20)||'PROMOTION';
       if(!['PROMOTION','MESSAGE'].includes(contentType))return res.status(400).json({error:'Tipo de publicação inválido.'});
@@ -128,7 +133,11 @@ export default async function(req,res){
       // profundidade configurada por destino/total (capacidade do entregador).
       const capacity=await checkEnqueueCapacity(db,a.id,groupId,1);
       if(!capacity.allowed)return res.status(429).json({error:'Fila cheia neste destino ('+capacity.destinationDepth+'/'+capacity.limits.perDestination+', total '+capacity.totalDepth+'/'+capacity.limits.total+'). Aguarde a entrega drenar ou ajuste radar_queue_max_depth_per_destination.',queueBackpressure:capacity});
-      await db.query('INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,mode,priority,mention_all,image_storage_key,content_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',[uid(),a.id,offerId,groupId,b.scheduledAt?'SCHEDULED':'READY',b.scheduledAt||null,txt(b.message,3000)||found.message,contentType==='MESSAGE'?null:found.image_url,txt(b.mode,30)||'ON_DEMAND',b.priority==='FLASH'?100:0,b.mentionAll==='true',contentType==='MESSAGE'?null:found.image_storage_key,contentType]);
+      const manualTx=await db.transaction([
+        {sql:'SELECT id FROM accounts WHERE id=$1 FOR UPDATE',params:[a.id]},
+        {sql:"INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,mode,priority,mention_all,image_storage_key,content_type,idempotency_key) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 WHERE NOT EXISTS(SELECT 1 FROM publications p WHERE p.account_id=$2 AND p.offer_id=$3 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING','WAITING_CONFIRMATION')) AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$15 AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$16 ON CONFLICT DO NOTHING RETURNING id",params:[uid(),a.id,offerId,groupId,b.scheduledAt?'SCHEDULED':'READY',b.scheduledAt||null,txt(b.message,3000)||found.message,contentType==='MESSAGE'?null:found.image_url,txt(b.mode,30)||'ON_DEMAND',b.priority==='FLASH'?100:0,b.mentionAll==='true',contentType==='MESSAGE'?null:found.image_storage_key,contentType,'manual:'+offerId+':'+groupId+':'+(b.scheduledAt||'now'),capacity.limits.perDestination,capacity.limits.total]}
+      ]);
+      if(!(manualTx.results[1].rows||[]).length)return res.status(409).json({error:'Já existe publicação ativa desta oferta neste destino ou a fila encheu durante o preparo. Nada duplicado foi enfileirado.'});
       if(group.platform==='TELEGRAM'&&!b.scheduledAt)await scheduler.now('/api/jobs/telegram');
     }else if(req.method==='POST'&&entity==='monitor'){
       if(b.affiliateUrl&&!httpsUrl(b.affiliateUrl))return res.status(400).json({error:'Link oficial de afiliado inválido.'});

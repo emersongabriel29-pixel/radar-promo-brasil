@@ -1908,6 +1908,7 @@ function assistantView() {
     '<div class="card"><h3>Pergunte ao Radar</h3><p class="muted">Ex.: quais ofertas da Shopee estão pendentes? Quanto tivemos de comissão nos últimos 30 dias? Quais foram os cliques do mês?</p><textarea id="radarAssistantQuestion" class="input" rows="3" maxlength="1200" placeholder="Digite sua pergunta..."></textarea><div class="actions csp-margin-top-12px"><button class="btn" type="button" data-action="askRadarAssistant()">Consultar</button></div><div id="radarAssistantAnswer" class="callout csp-margin-top-12px" aria-live="polite">As consultas não alteram ofertas nem publicam conteúdo.</div></div>';
 }
 async function askRadarAssistant() {
+  if(!confirmAction("Consultar o Assistente com IA agora? Pode consumir cota de IA."))return;
   var input=document.getElementById("radarAssistantQuestion"),box=document.getElementById("radarAssistantAnswer");
   if(!input||!box||!input.value.trim())return toast("Digite uma pergunta.");
   box.textContent="Consultando os dados da sua conta...";
@@ -1918,6 +1919,7 @@ async function askRadarAssistant() {
   }catch(e){box.textContent=e.message||"Assistente indisponível.";}
 }
 async function reviewOfferImage(offerId) {
+  if(!confirmAction("Analisar imagem com IA agora? Pode consumir cota de IA."))return;
   var box=document.getElementById("curatorAiResult");if(!box)return;
   box.textContent="Analisando a imagem original do anúncio...";
   try{
@@ -1984,6 +1986,7 @@ async function runCurator() {
   }
 }
 async function runAiCurator() {
+  if(!confirmAction("Executar Curadoria com IA agora? Pode consumir cota de IA."))return;
   var box = document.getElementById("curatorAiResult");
   if (!box) return;
   box.innerHTML = '<div class="callout">A IA está analisando somente as ofertas aprovadas...</div>';
@@ -5260,6 +5263,7 @@ async function connectMercadoLivre(){
   }catch(error){toast(error.message||'Não foi possível iniciar a conexão com o Mercado Livre.');}
 }
 async function captureMonitor(id,button){
+  if(!confirmAction('Capturar agora? Isso faz uma coleta pontual real nesta fonte.'))return;
   button.disabled=true;try{var r=await operationRequest('/api/monitors/run',{monitorId:id});await load();toast(r.failed?'Falha na origem; consulte o monitor.':r.captured+' nova(s) oferta(s) capturada(s).');}catch(e){toast(e.message);}finally{button.disabled=false;}
 }
 function saveDownload(data,name){

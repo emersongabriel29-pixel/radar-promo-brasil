@@ -43,7 +43,7 @@ export default async function(req,res){
   if(!group.count)return res.status(412).json({error:'Não há ofertas elegíveis: é necessário preço original maior que o atual, confirmação recente pela API oficial, imagem e link HTTPS válido.'});
   if(body.confirmSend!==true)return res.status(400).json({error:'Confirmação explícita necessária para publicar ofertas reais.'});
   const batchId=id();
-  const candidates=preview.routes[0].offers;
+  const candidates=group.offers;
   const existing=(await db.query("SELECT offer_id AS \"offerId\" FROM publications WHERE account_id=$1 AND group_id=$2 AND status IN ('READY','RETRY','SCHEDULED','DISPATCHING','PUBLISHED') AND offer_id IS NOT NULL",[account.id,groupId])).rows;
   const already=new Set(existing.map(x=>x.offerId));
   const eligibleOffers=candidates.filter(o=>!already.has(o.id));
@@ -55,9 +55,10 @@ export default async function(req,res){
   const offers=eligibleOffers.slice(0,capacity.headroom);
   const blockedByCapacity=eligibleOffers.length-offers.length;
   if(blockedByCapacity)console.warn('[queue-backpressure] batch blocked by capacity',JSON.stringify({accountId:account.id,groupId,blockedByCapacity,limits:capacity.limits}));
-  await db.transaction(offers.map(o=>({sql:"INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,image_storage_key,mode,priority,batch_id,batch_category_id) SELECT $1,$2,o.id,$4,'READY',NULL,o.message,o.image_url,o.image_storage_key,'BATCH',0,$5,$6 FROM offers o WHERE o.id=$3 AND o.account_id=$2 AND o.status IN ('APPROVED','PUBLISHED') AND o.affiliate_url LIKE 'https://%' AND o.image_url IS NOT NULL",params:[id(),account.id,o.id,groupId,batchId,categoryId||o.categoryId||null]})));
+  await db.transaction([{sql:'SELECT id FROM accounts WHERE id=$1 FOR UPDATE',params:[account.id]},...offers.map(o=>({sql:"INSERT INTO publications(id,account_id,offer_id,group_id,status,scheduled_at,message,image_url,image_storage_key,mode,priority,batch_id,batch_category_id,idempotency_key) SELECT $1,$2,o.id,$4,'READY',NULL,o.message,o.image_url,o.image_storage_key,'BATCH',0,$5,$6,$7 FROM offers o WHERE o.id=$3 AND o.account_id=$2 AND o.status IN ('APPROVED','PUBLISHED') AND o.affiliate_url LIKE 'https://%' AND o.image_url IS NOT NULL AND NOT EXISTS(SELECT 1 FROM publications p WHERE p.account_id=$2 AND p.offer_id=o.id AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING','WAITING_CONFIRMATION','PUBLISHED')) AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.group_id=$4 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$8 AND (SELECT count(*) FROM publications p WHERE p.account_id=$2 AND p.status IN ('READY','RETRY','SCHEDULED','DISPATCHING'))<$9 ON CONFLICT DO NOTHING RETURNING id",params:[id(),account.id,o.id,groupId,batchId,categoryId||o.categoryId||null,'batch:'+o.id+':'+groupId,capacity.limits.perDestination,capacity.limits.total]}))]);
   await scheduler.now('/api/jobs/telegram');
   const result=(await db.query("SELECT status,count(*)::int AS count FROM publications WHERE account_id=$1 AND batch_id=$2 GROUP BY status",[account.id,batchId])).rows;
-  return res.json({ok:true,batchId,prepared:offers.length,blockedByCapacity,queueBackpressure:capacity,results:result,message:'Lote enviado ao agendador. Confira o status por publicação antes de reenviar.'});
+  const prepared=result.reduce((sum,row)=>sum+Number(row.count||0),0);
+  return res.json({ok:true,batchId,prepared,blockedByCapacity:blockedByCapacity+(offers.length-prepared),queueBackpressure:capacity,results:result,message:'Lote enviado ao agendador. Confira o status por publicação antes de reenviar.'});
  }catch(e){return res.status(e.status||500).json({error:e.status?e.message:'Falha ao processar lote.'})}
 }
