@@ -29,3 +29,8 @@ Autorização de Emerson: apagar a fatia 1 do Hatchable (backups internos
   desligadas. Rollback da rotina: salvar a config como `false` no
   Configure ou reverter o default nos dois ambientes (mídia apagada não
   volta; ofertas expiradas redescobrem imagem na próxima coleta).
+- Execução do corte: primeira rodada pela rotina horária apagou 12
+  objetos antes do timeout da função (exclusão sequencial lenta).
+  Correção: exclusão paralela em ondas de 20 + updates de referência em
+  massa (`= ANY`) e rota admin `POST /api/admin/media-retention-apply`
+  para rodar lotes do corte sem expiração/descoberta junto.
