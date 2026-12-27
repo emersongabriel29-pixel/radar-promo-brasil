@@ -12,8 +12,8 @@ export default async function(req,res){
       if(!id)return res.status(400).json({error:'Informe o id do backup.'});
       return res.json(await deleteInternalBackup(account.id,id));
     }
-    if(req.method==='POST'&&String(req.query?.action||'')==='delete'){
-      const id=String(req.query?.id||'');
+    if(req.method==='POST'&&(String(req.query?.action||'')==='delete'||String(req.body?.action||'')==='delete')){
+      const id=String(req.query?.id||req.body?.id||'');
       if(!id)return res.status(400).json({error:'Informe o id do backup.'});
       return res.json(await deleteInternalBackup(account.id,id));
     }
