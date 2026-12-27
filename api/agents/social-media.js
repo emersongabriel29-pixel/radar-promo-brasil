@@ -2,6 +2,8 @@ import { db } from 'lib/radar-db.js';
 import { generateGeminiText } from 'lib/gemini.js';
 import {safeCreative} from 'lib/creative.js';
 import { checkGeminiCooldown, registerGeminiQuotaError } from 'lib/radar-ai-guard.js';
+import { evaluatePolicyGate, recordPolicyDecision } from 'lib/policy-gate.js';
+import { loadPilotConfig } from 'lib/pilot.js';
 
 export const access='member';
 export const methods=['GET','POST'];
@@ -42,6 +44,10 @@ export default async function(req,res){
     content=safeCreative(result.text,10000);if(!content)throw new Error('Unsupported factual claims');model=clean(result.model,80)||'gemini';
   }catch(e){if(/429|quota|rate.?limit|resource_exhausted/i.test(String(e?.message||'')))await registerGeminiQuotaError();content=fallback(task,topic,goal,channel);notice='O plano foi concluído pelo modo automático seguro.'}
   if(facts)content+='\n\nDADOS CONFIRMADOS\n'+facts+'\nAviso: link de afiliado; condições podem mudar.';
+  // Porta única (Agente Social): gera rascunho apenas; publicar é pelo
+  // autopilot social sob os tetos do piloto, nunca direto daqui.
+  const agentGate=evaluatePolicyGate({entry:'social-agent',pilot:await loadPilotConfig(),delivery:false});
+  await recordPolicyDecision(db,a.id,agentGate,{});
   const saved=(await db.query('INSERT INTO content_assets(id,account_id,kind,channel,provider_model,content,status) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,created_at AS "createdAt"',[uid(),a.id,'SOCIAL_AGENT',channel,model,content,'DRAFT'])).rows[0];
-  return res.json({ok:true,id:saved.id,agent:'Radar Social',task,channel,content,model,notice,externalPublishing:'AWAITING_META_OAUTH',createdAt:saved.createdAt});
+  return res.json({ok:true,id:saved.id,agent:'Radar Social',task,channel,content,model,notice,externalPublishing:'AWAITING_META_OAUTH',policy:{entry:'social-agent',code:agentGate.code},createdAt:saved.createdAt});
 }

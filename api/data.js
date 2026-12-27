@@ -14,6 +14,8 @@ import { enqueueMatches } from 'lib/autopilot.js';
 import { checkEnqueueCapacity } from 'lib/queue-health.js';
 import { notExpired48hSql } from 'lib/offer-expiry-core.js';
 import { requestSchedulerNow } from 'lib/scheduler-now.js';
+import { evaluatePolicyGate, loadPolicyCounts, recordPolicyDecision } from 'lib/policy-gate.js';
+import { loadPilotConfig } from 'lib/pilot.js';
 
 export const access='member';
 export const methods=['GET','POST','PUT','DELETE'];
@@ -101,6 +103,10 @@ export default async function(req,res){
       let categoryId=txt(b.categoryId,80)||null;if(!(await categoryOk(categoryId,a.id)))return res.status(400).json({error:'Categoria inválida.'});
       const title=txt(b.title,220),affiliate=txt(b.affiliateUrl,1200),image=txt(b.imageUrl,1200),product=txt(b.productUrl,1200),coupon=txt(b.couponUrl,1200),couponCode=txt(b.couponCode,100),current=cents(b.currentPrice),original=b.originalPrice?cents(b.originalPrice):null;
       if(!title||!Number.isFinite(current)||current<=0||original!==null&&(!Number.isFinite(original)||original<current)||!url(affiliate)||!mediaUrl(image)||product&&!url(product)||coupon&&!url(coupon))return res.status(400).json({error:'Informe produto, preços válidos, link HTTPS de afiliado e uma imagem válida.'});
+      // Porta única (Criação rápida): mídia precisa ser imagem direta
+      // válida ou chave da conta; sem fallback texto depois.
+      const quickGate=evaluatePolicyGate({entry:'quick-create',media:{imageUrl:image,imageStorageKey:imageKey}});
+      if(!quickGate.allowed){await recordPolicyDecision(db,a.id,quickGate,{});return res.status(quickGate.status).json({error:quickGate.message,code:quickGate.code});}
       const source=txt(b.source,50)||'Outro',fp=await makeFingerprint({title,source,productUrl:product||affiliate,affiliateUrl:affiliate});
       const applicableCoupon=!couponCode&&b.useBestCoupon?await findBestApplicableCoupon(db,a.id,source,current):null;
       const finalCouponCode=couponCode||applicableCoupon?.code||'';
@@ -150,7 +156,14 @@ export default async function(req,res){
       if(contentType==='MESSAGE'&&group.platform!=='TELEGRAM')return res.status(412).json({error:'Mensagem sem imagem está disponível neste fluxo apenas para Telegram.'});
       // Freio da fila (2026-12-25): nem o enfileiramento manual passa da
       // profundidade configurada por destino/total (capacidade do entregador).
+      // Porta única (manual avulso): mídia, teto 2/destino/dia do piloto
+      // contando todos os caminhos e freio 56/672 numa decisão registrada.
+      // Agendamento futuro não consome o teto de hoje (entrega é no dia).
+      const pilot=await loadPilotConfig();
+      const policyCounts=b.scheduledAt?null:await loadPolicyCounts(db,a.id,[groupId]);
       const capacity=await checkEnqueueCapacity(db,a.id,groupId,1);
+      const manualGate=evaluatePolicyGate({entry:'manual',platform:group.platform,destinationId:groupId,destinationType:group.destinationType,pilot,whatsapp:whatsappContainment,counts:policyCounts,delivery:!b.scheduledAt,turnCapApplies:false,media:contentType==='MESSAGE'?null:{imageUrl:found.image_url,imageStorageKey:found.image_storage_key},contentType,queueDepth:{destination:capacity.destinationDepth,total:capacity.totalDepth},queueLimits:capacity.limits});
+      if(!manualGate.allowed){await recordPolicyDecision(db,a.id,manualGate,{offerId,groupId});return res.status(manualGate.status).json({error:manualGate.message,code:manualGate.code});}
       if(!capacity.allowed){if(group.platform==='WHATSAPP')await recordWhatsappRefusal(a.id,{code:'QUEUE_FULL',entry:'manual-publication',offerId,groupId,destinationType:group.destinationType});return res.status(429).json({error:'Fila cheia neste destino ('+capacity.destinationDepth+'/'+capacity.limits.perDestination+', total '+capacity.totalDepth+'/'+capacity.limits.total+'). Aguarde a entrega drenar ou ajuste radar_queue_max_depth_per_destination.',queueBackpressure:capacity});}
       const publicationId=uid();
       const manualTx=await db.transaction([
@@ -216,10 +229,17 @@ export default async function(req,res){
       }
       if(entity==='publication'){
         if(status==='PUBLISHED')return res.status(412).json({error:'A entrega precisa ser confirmada pelo conector oficial.'});
-        const current=(await db.query('SELECT p.status,p.offer_id AS "offerId",p.group_id AS "groupId",g.platform,g.external_id,g.status AS "groupStatus",g.whatsapp_destination_type AS "destinationType" FROM publications p JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id WHERE p.id=$1 AND p.account_id=$2',[item,a.id])).rows[0];
+        const current=(await db.query('SELECT p.status,p.offer_id AS "offerId",p.group_id AS "groupId",p.content_type AS "contentType",p.image_url AS "imageUrl",p.image_storage_key AS "imageStorageKey",g.platform,g.external_id,g.status AS "groupStatus",g.whatsapp_destination_type AS "destinationType" FROM publications p JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id WHERE p.id=$1 AND p.account_id=$2',[item,a.id])).rows[0];
         if(!current)return res.status(404).json({error:'Registro não encontrado.'});
         if(['PUBLISHED','DISPATCHING'].includes(current.status))return res.status(409).json({error:'Esta publicação já foi enviada ou está em envio.'});
         if(current.status==='WAITING_CONFIRMATION'&&!booleanValue(b.confirmedNotDelivered))return res.status(409).json({error:'Confirme no destino que não houve entrega antes de reenviar.'});
+        // Porta única no reenfileiramento (PUT READY/SCHEDULED), qualquer
+        // canal: mídia válida + teto destino/dia do piloto contando todos
+        // os caminhos. Confirmação do avulso WhatsApp segue abaixo.
+        if(['READY','SCHEDULED'].includes(status)){
+          const putGate=evaluatePolicyGate({entry:'manual',platform:current.platform,destinationId:current.groupId,destinationType:current.destinationType,pilot:await loadPilotConfig(),whatsapp:current.platform==='WHATSAPP'?await loadWhatsappPilotContainment():null,counts:status==='READY'?await loadPolicyCounts(db,a.id,[current.groupId]):null,delivery:status==='READY',turnCapApplies:false,media:current.contentType==='MESSAGE'?null:{imageUrl:current.imageUrl,imageStorageKey:current.imageStorageKey},contentType:current.contentType});
+          if(!putGate.allowed){await recordPolicyDecision(db,a.id,putGate,{offerId:current.offerId,groupId:current.groupId,publicationId:item});return res.status(putGate.status).json({error:putGate.message,code:putGate.code});}
+        }
         // Bypass fechado: PUT READY/SCHEDULED em publicação WhatsApp é
         // reenfileiramento avulso — mesma contenção piloto, confirmação,
         // destino válido e registro das outras entradas.

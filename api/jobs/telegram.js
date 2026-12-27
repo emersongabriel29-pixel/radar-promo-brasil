@@ -13,6 +13,8 @@ import { trackingUrl, applyTrackingToMessage, DEFAULT_ORIGIN } from 'lib/trackin
 import { loadPilotConfig } from 'lib/pilot.js';
 import { loadDispatchRecheckConfig, settleDispatchRecheck } from 'lib/offer-expiry.js';
 import { filterByDestinationDayCap, parsePilotConfig, pilotTurnLimit } from 'lib/pilot-core.js';
+import { loadPolicyCounts, policyClaimGuardSql, policyDayStartSql, policyTurnSlots, recordPolicyDecision } from 'lib/policy-gate.js';
+import { isMediaError, planMediaFailure, validateOfferMedia } from 'lib/media-policy.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -21,7 +23,7 @@ const clean = (value, max=500) => String(value ?? '').trim().slice(0,max);
 const asArray = value => Array.isArray(value) ? value : [];
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function claimBatch(accountId, ids) {
+async function claimBatch(accountId, ids, pilot = null) {
   const tokenById = new Map();
   const delays = [700, 1500, 3000, 6000];
   for (let attempt=0;;attempt++) {
@@ -37,6 +39,7 @@ async function claimBatch(accountId, ids) {
             AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now())
             AND g.id=p.group_id AND g.account_id=p.account_id
             AND g.status='ACTIVE' AND g.platform='TELEGRAM'
+            ${policyClaimGuardSql(pilot)}
             AND ${eligiblePublication}
             AND NOT EXISTS(SELECT 1 FROM publications busy WHERE busy.account_id=p.account_id AND busy.group_id=p.group_id AND busy.status='DISPATCHING')
           RETURNING p.id,p.dispatch_token AS "dispatchToken"
@@ -111,7 +114,7 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
   // "live" (opt-in explícito) restaura o batch_size configurado.
   const batchLimit = Math.max(1,pilotTurnLimit(settings.batch_size,pilot));
   const pilotDailyCapSql = pilot.mode==='pilot'
-    ? `AND (SELECT count(*) FROM publications pub WHERE pub.account_id=p.account_id AND pub.group_id=p.group_id AND pub.status='PUBLISHED' AND pub.published_at >= (date_trunc('day',now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')) < ${pilot.maxPerDestinationDay}`
+    ? `AND (SELECT count(*) FROM publications pub WHERE pub.account_id=p.account_id AND pub.group_id=p.group_id AND (pub.status='DISPATCHING' OR (pub.status='PUBLISHED' AND pub.published_at >= ${policyDayStartSql()}))) < ${pilot.maxPerDestinationDay}`
     : '';
   const windowSize = claimWindowSize(batchLimit);
   const windowCte = `
@@ -227,8 +230,8 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
     const groupIds=[...new Set(rows.map(row=>row.groupId))];
     const delivered=(await runQuery('pilotDeliveredToday',`
       SELECT group_id,count(*)::int AS delivered FROM publications
-      WHERE account_id=$1 AND group_id=ANY($2::text[]) AND status='PUBLISHED'
-        AND published_at >= (date_trunc('day',now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')
+      WHERE account_id=$1 AND group_id=ANY($2::text[])
+        AND (status='DISPATCHING' OR (status='PUBLISHED' AND published_at >= ${policyDayStartSql()}))
       GROUP BY group_id`,[accountId,groupIds])).rows;
     const before=rows.length;
     rows=filterByDestinationDayCap(rows,Object.fromEntries(delivered.map(row=>[row.group_id,row.delivered])),pilot);
@@ -251,8 +254,12 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
   result.processed = 0;
   let pool = [...rows];
   while (pool.length && result.processed < batchLimit) {
-    const waveCandidates = pool.splice(0, batchLimit - result.processed);
-    const claimed = await claimBatch(accountId, waveCandidates.map(row => row.id));
+    const policyCounts = await loadPolicyCounts(db, accountId);
+    const slots = Math.min(batchLimit - result.processed,
+      policyTurnSlots({ pilot, counts: policyCounts, turnUsed: result.processed }));
+    if (slots <= 0) { result.skipped += pool.length; break; }
+    const waveCandidates = pool.splice(0, slots);
+    const claimed = await claimBatch(accountId, waveCandidates.map(row => row.id), pilot);
     const wave = waveCandidates.filter(item => claimed.has(item.id))
       .map(item => ({ ...item, dispatchToken: claimed.get(item.id) }));
     if (!wave.length) continue;
@@ -273,6 +280,13 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
           accountId, publicationId: item.id, offerId: item.offerId, reason: recheck.reason,
         }));
         if (recheck.action === 'cancel') result.cancelled++; else result.deferred++;
+        continue;
+      }
+      const mediaCheck = validateOfferMedia({ contentType: item.contentType, imageUrl: item.imageUrl, imageStorageKey: item.imageStorageKey });
+      if (!mediaCheck.valid) {
+        await runQuery('markMediaInvalidTerminal', "UPDATE publications SET status='FAILED',error_message=$3,next_attempt_at=NULL,telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",[item.id,accountId,'MEDIA_INVALID_TERMINAL: '+mediaCheck.code,item.dispatchToken]);
+        await recordPolicyDecision(db, accountId, { allowed:false, code:mediaCheck.code, entry:'scheduler', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
+        result.failed++;
         continue;
       }
       result.processed++;
@@ -301,11 +315,11 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
         const hasImage=Boolean(item.imageStorageKey||item.imageUrl);
         let imageUrl=null;
         if(item.contentType!=='MESSAGE'&&hasImage){
-          try{imageUrl=await cacheOfferImage({...item,imageUrl:item.imageUrl},db);}
-          catch(mediaError){
-            if(!String(mediaError?.code||'').startsWith('MEDIA_'))throw mediaError;
-            console.warn('telegram media unavailable; using text fallback',item.id,String(mediaError?.code||'MEDIA_ERROR').slice(0,60));
-          }
+          // Mídia inválida barra a oferta: sem fallback texto (decisão
+          // segura registrada em lib/media-policy.js). O erro sobe para
+          // planMediaFailure: permanente FAILED terminal, transitório
+          // RETRY com espera e teto.
+          imageUrl=await cacheOfferImage({...item,imageUrl:item.imageUrl},db);
         }
         const external=await sendTelegramOffer(token,{...item,imageUrl,message,affiliateUrl:tracked});
         providerAccepted=true;
@@ -319,11 +333,16 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
           await runQuery('markWaitingConfirmation', "UPDATE publications SET status='WAITING_CONFIRMATION',error_message='Entrega incerta. Confira o destino antes de reenviar.',dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$3",[item.id,accountId,item.dispatchToken]);
           result.unconfirmed++;sent=true;break;
         }
-        if(['MEDIA_IMAGE_NOT_FOUND','MEDIA_URL_INVALID','MEDIA_TYPE_UNSUPPORTED','MEDIA_SIZE_INVALID'].includes(error?.code)){
-          await runQuery('markMediaFailed', "UPDATE publications SET status='RETRY',error_message=$3,next_attempt_at=now()+interval '6 hours',telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",[item.id,accountId,lastError,item.dispatchToken]);
+        if(isMediaError(error)){
+          const plan=planMediaFailure({error,attempts:Number(item.attempts||0)+1});
+          if(plan.terminal){
+            await runQuery('markMediaFailedTerminal', "UPDATE publications SET status='FAILED',error_message=$3,next_attempt_at=NULL,telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",[item.id,accountId,plan.reason+': '+lastError,item.dispatchToken]);
+            await recordPolicyDecision(db, accountId, { allowed:false, code:plan.code, entry:'scheduler', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
+          }else{
+            await runQuery('markMediaRetry', "UPDATE publications SET status='RETRY',error_message=$3,next_attempt_at=now()+($5::text||' seconds')::interval,telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",[item.id,accountId,plan.reason+': '+lastError,item.dispatchToken,plan.nextAttemptSeconds]);
+          }
           result.failed++;sent=true;break;
         }
-        if(String(error?.code||'').startsWith('MEDIA_')) break;
         // Fase E: erro permanente de destino não degrada o bot nem
         // recircula: FAILED com motivo de roteamento, sem failure_count.
         const permanent=classifyTelegramDeliveryError(error);

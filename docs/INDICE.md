@@ -9,6 +9,8 @@
 ## Documentos vigentes
 
 - [Pacote Stitch/Emerson — WhatsApp automático + avulso, contenção piloto (allowlist vazia + abertura fechada) — 27/12/2026](./PACOTE-STITCH-WHATSAPP-CONTENCAO-PILOTO-2026-12-27.md)
+- [Trio 100% — porta única de política, mídia, tetos conjuntos, cota 429 — 27/12/2026](./PORTA-UNICA-POLITICA-2026-12-27.md)
+- [Trio 100% — ranking sem viés, comissão só desempate, dedup canônico e atribuição — 27/12/2026](./RANKING-DEDUP-ATRIBUICAO-2026-12-27.md)
 
 - [Decisão: trava dura WhatsApp manual + DISPATCHING block — 27/12/2026](./DECISAO-TRAVA-WHATSAPP-DISPATCHING-2026-12-27.md)
 

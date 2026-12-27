@@ -115,7 +115,7 @@ test('J2: contrato do seletor (paginação, aging no SQL, alerta de cabeça)', (
   assert.match(autopilot, /selectionHeadBlocked\(/);
   assert.match(autopilot, /selection-head-blocked/);
   assert.match(autopilot, /effectiveSelectionPriority\(/);
-  assert.match(autopilot, /o\.created_at ASC, o\.id ASC/);
+  assert.match(autopilot, /o\.created_at ASC, d\.commission_rate DESC NULLS LAST, o\.id ASC/);
 });
 
 test('J6: fronteira de leitura 47h59 visível, 48h00 e 48h30 ocultas', () => {

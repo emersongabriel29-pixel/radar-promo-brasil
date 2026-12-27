@@ -101,7 +101,7 @@ async function requestProducts(credentials, keyword, pageNo = 1) {
     headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8', accept: 'application/json' },
     body: body.toString(),
     signal: AbortSignal.timeout(12000)
-  });
+  }, { budget: { provider: 'aliexpress' } });
   const raw = await response.text();
   let data;
   try { data = raw ? JSON.parse(raw) : {}; } catch { throw new Error('aliexpress_invalid_json'); }
@@ -138,7 +138,7 @@ async function requestAffiliateLink(credentials, productUrl) {
     headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8', accept: 'application/json' },
     body: body.toString(),
     signal: AbortSignal.timeout(12000)
-  });
+  }, { budget: { provider: 'aliexpress' } });
   const raw = await response.text();
   let data;
   try { data = raw ? JSON.parse(raw) : {}; } catch { throw new Error('aliexpress_invalid_json'); }
@@ -178,7 +178,7 @@ async function requestSkuDetails(credentials, productId) {
   params.sign = await signAliExpressParams(params, secret);
   const body = new URLSearchParams();
   for (const [key,value] of Object.entries(params)) body.set(key,String(value));
-  const response = await fetchWithRetry(API_URL,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded;charset=UTF-8',accept:'application/json'},body:body.toString(),signal:AbortSignal.timeout(12000)});
+  const response = await fetchWithRetry(API_URL,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded;charset=UTF-8',accept:'application/json'},body:body.toString(),signal:AbortSignal.timeout(12000)},{budget:{provider:'aliexpress'}});
   const raw = await response.text();
   let data; try { data = raw ? JSON.parse(raw) : {}; } catch { throw new Error('aliexpress_sku_detail_invalid_json'); }
   if (!response.ok) throw new Error('aliexpress_sku_detail_http_'+response.status);
@@ -242,7 +242,7 @@ async function requestAdvanced(credentials, method, keyword, productId = '') {
     headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8', accept: 'application/json' },
     body: body.toString(),
     signal: AbortSignal.timeout(12000)
-  });
+  }, { budget: { provider: 'aliexpress' } });
   const raw = await response.text();
   let data;
   try { data = raw ? JSON.parse(raw) : {}; } catch { throw new Error('aliexpress_invalid_json'); }

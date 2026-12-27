@@ -2,6 +2,9 @@ import { db } from 'lib/radar-db.js';
 import { requestSchedulerNow } from 'lib/scheduler-now.js';
 import { prepareSocialPosts,dispatchSocialPosts,verifyMeta,socialSnapshot } from 'lib/social-autopilot.js';
 import { timeValue } from 'lib/validation.js';
+import { validateOfferMedia } from 'lib/media-policy.js';
+import { recordPolicyDecision } from 'lib/policy-gate.js';
+import { loadPilotConfig } from 'lib/pilot.js';
 
 export const access='member';
 export const methods=['GET','POST','PUT','DELETE'];
@@ -25,6 +28,14 @@ export default async function(req,res){
       if(b.status==='ACTIVE')await requestSchedulerNow({route:'/api/jobs/social',origin:'social-settings-activate',accountId:a.id,memberId:req.member.id});return res.json({ok:true,...await socialSnapshot(a.id)});
     }
     if(req.method==='PUT'&&['APPROVE','RETRY'].includes(action)){
+      // Porta única: aprovar/retry social com mídia inválida é barrado
+      // (sem fallback texto); tetos do piloto valem no dispatch.
+      const post=(await db.query('SELECT image_url AS "imageUrl",image_storage_key AS "imageStorageKey",offer_id AS "offerId" FROM social_posts WHERE id=$1 AND account_id=$2',[clean(b.id,100),a.id])).rows[0];
+      if(post&&!validateOfferMedia({imageUrl:post.imageUrl,imageStorageKey:post.imageStorageKey}).valid){
+        const pilot=await loadPilotConfig();
+        await recordPolicyDecision(db,a.id,{allowed:false,code:'MEDIA_INVALID',entry:'social',pilotMode:pilot.mode},{offerId:post.offerId});
+        return res.status(412).json({error:'Mídia inválida barra a oferta (sem fallback texto). Corrija a imagem antes de aprovar.',code:'MEDIA_INVALID'});
+      }
       const status=action==='APPROVE'?'SCHEDULED':'READY',changed=await db.query("UPDATE social_posts SET status=$1,scheduled_at=COALESCE(scheduled_at,now()),next_attempt_at=NULL,last_error='',updated_at=now() WHERE id=$2 AND account_id=$3 AND status IN ('DRAFT','FAILED','BLOCKED') RETURNING id",[status,clean(b.id,100),a.id]);
       if(!changed.rows.length)return res.status(404).json({error:'Publicação não encontrada ou estado inválido.'});await requestSchedulerNow({route:'/api/jobs/social',origin:'social-approve-retry',accountId:a.id,memberId:req.member.id,socialPostId:clean(b.id,100)});return res.json({ok:true,...await socialSnapshot(a.id)});
     }

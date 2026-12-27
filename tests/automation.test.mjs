@@ -137,7 +137,9 @@ test('AliExpress auto-publication queue is source-isolated and does not enqueue 
   assert.match(review, /enqueueMatches\(accountId, '', \{ source: 'ALIEXPRESS' \}\)/);
   assert.match(autopilot, /AND \(\$2='' OR o\.source=\$2\)/);
   assert.doesNotMatch(autopilot, /validation_status='VALIDATED'\) AND/);
-  assert.match(autopilot, /evaluateMatches\(accountId, options\?\.source \|\| '', options\)/);
+  // 2026-12-27 (d68a347): a varredura paginada passa {...options, offset};
+  // o isolamento por fonte continua exigido no 2º argumento.
+  assert.match(autopilot, /evaluateMatches\(accountId, options\?\.source \|\| '', \{ \.\.\.options, offset: scanned \}\)/);
   assert.match(autopilot, /if \(scoreUpdates\.length && options\?\.dryRun !== true\) \{/);
   assert.match(autopilot, /export async function evaluateMatches\(accountId, sourceFilter = '', options = \{\}\)/);
 });

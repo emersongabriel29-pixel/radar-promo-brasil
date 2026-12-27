@@ -47,13 +47,13 @@ test('freio: teto total bloqueia mesmo com destino livre', () => {
   assert.equal(plan.byReason.QUEUE_FULL_TOTAL, 1);
 });
 
-test('freio: prioriza preço oficial ≤24h, depois ranking composto/recência', () => {
+test('freio: prioriza preço oficial ≤24h, depois ranking composto e oferta mais antiga (desempate consistente com seletor/claim, 2026-12-27)', () => {
   const stale = cand(1, 'g1', { tier: 2, priority: 99, offerCreatedAt: '2026-12-25T21:00:00Z' });
   const validOld = cand(2, 'g1', { tier: 0, priority: 10, offerCreatedAt: '2026-12-25T10:00:00Z' });
   const validNew = cand(3, 'g1', { tier: 0, priority: 10, offerCreatedAt: '2026-12-25T21:30:00Z' });
   const plan = planEnqueue([stale, validOld, validNew], { g1: 54 }, 54,
     { perDestination: 56, total: 672, stallMinutes: 120 });
-  assert.deepEqual(plan.accepted.map((x) => x.offer_id), ['offer-3', 'offer-2']);
+  assert.deepEqual(plan.accepted.map((x) => x.offer_id), ['offer-2', 'offer-3']);
   assert.equal(plan.blocked[0].offer_id, 'offer-1');
 });
 

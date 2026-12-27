@@ -40,7 +40,7 @@ async function request(creds, query, variables, attempt = 0) {
   if (!appId || !secret) throw new Error('credentials_missing');
   const timestamp = String(Math.floor(Date.now()/1000)), body = JSON.stringify(payload);
   const signature = hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(appId+timestamp+body+secret)));
-  const response = await fetchWithRetry(API_URL,{method:'POST',headers:{'content-type':'application/json',accept:'application/json',authorization:'SHA256 Credential='+appId+', Timestamp='+timestamp+', Signature='+signature},body,signal:AbortSignal.timeout(8000)},{attempts:2,timeoutMs:8000});
+  const response = await fetchWithRetry(API_URL,{method:'POST',headers:{'content-type':'application/json',accept:'application/json',authorization:'SHA256 Credential='+appId+', Timestamp='+timestamp+', Signature='+signature},body,signal:AbortSignal.timeout(8000)},{attempts:2,timeoutMs:8000,budget:{provider:'shopee'}});
   const raw = await response.text(); let data;
   try { data = raw ? JSON.parse(raw) : {}; } catch { throw new Error('invalid_api_response'); }
   if (!response.ok || data.errors?.length) {

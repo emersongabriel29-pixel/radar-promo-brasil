@@ -43,7 +43,7 @@ async function request(path, apiKey, params = {}, method = 'GET', payload = null
     headers: { 'x-api-key': apiKey, accept: 'application/json', ...(method === 'POST' ? { 'content-type': 'application/json' } : {}) },
     ...(method === 'POST' ? { body: JSON.stringify(payload || {}) } : {}),
     signal: AbortSignal.timeout(8000)
-  });
+  }, { budget: { provider: 'lomadee' }, cache: method === 'GET' ? { name: 'lomadee-read', key: url.pathname + url.search, ttlMs: 60000 } : null });
   const bodyText = await response.text();
   let body = {};
   try { body = bodyText ? JSON.parse(bodyText) : {}; } catch { body = {}; }

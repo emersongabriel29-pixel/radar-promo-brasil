@@ -36,6 +36,21 @@ async function publication(id,account=a.id){
  await db.query("INSERT INTO publications(id,account_id,offer_id,group_id,status,message,image_url) VALUES($1,$2,$3,$4,'READY','Promoção verificada','https://example.com/test.png')",[id,account,'offer-'+id,'group-'+id]);
 }
 async function resetDispatch(){await db.query("UPDATE publications SET status='PUBLISHED',published_at=now() WHERE account_id=$1 AND status='DISPATCHING'",[a.id]);await db.query('UPDATE whatsapp_connections SET last_dispatched_at=NULL WHERE account_id=$1',[a.id]);}
+// Contenção piloto (trio 2026-12-27): revezamento/claim/pull/recorrência
+// testam a mecânica com a etapa ABERTA — fixture só de teste (banco em
+// memória, nenhum envio real) lista os destinos fictícios e eleva os tetos
+// do piloto para não mascarar a mecânica; contenção fechada e tetos 2/2
+// são cobertos em pacote-stitch-whatsapp/policy-gate. Restaurado ao fim
+// da recorrência para não vazar para os demais testes do arquivo.
+const PILOT_ENV_KEYS=['radar_whatsapp_pilot_open','radar_whatsapp_pilot_destination_ids','radar_pilot_max_per_turn','radar_pilot_max_per_destination_day'];
+function openWhatsappPilotForTest(){
+ const ids=[...Array.from({length:10},(_,i)=>'group-round-'+i),...Array.from({length:8},(_,i)=>'group-parallel-'+i),'group-healthy-only','group-leased','group-specific-group','group-recurring-group'];
+ process.env.radar_whatsapp_pilot_open='true';
+ process.env.radar_whatsapp_pilot_destination_ids=ids.join(',');
+ process.env.radar_pilot_max_per_turn='100';
+ process.env.radar_pilot_max_per_destination_day='100';
+}
+function closeWhatsappPilotForTest(){for(const k of PILOT_ENV_KEYS)delete process.env[k];}
 
 test('cinco números por conta mesmo em seis cadastros concorrentes; DDI e duplicatas validados',async()=>{
  assert.equal(phoneNumber('+55 (11) 99999-0001'),'+5511999990001');assert.equal(phoneNumber('11999990001'),'');
@@ -48,6 +63,7 @@ test('cinco números por conta mesmo em seis cadastros concorrentes; DDI e dupli
  await assert.rejects(()=>reportWhatsappConnection(b.id,{connectionId:connections[0].id,phoneNumber:connections[0].phone_number,status:'CONNECTED',groupMessagingSupported:true,groupIds:['audit-group@g.us']}),e=>e.status===404);
 });
 test('revezamento completa duas voltas sem concentrar no primeiro número',async()=>{
+ openWhatsappPilotForTest();
  const picked=[];
  for(let i=0;i<10;i++){await publication('round-'+i);const c=await claimNextWhatsapp('round-'+i,a.id);assert.ok(c);picked.push(c.connectionId);await resetDispatch();}
  assert.equal(new Set(picked.slice(0,5)).size,5);assert.deepEqual(picked.slice(0,5),picked.slice(5));
@@ -116,6 +132,7 @@ test('recorrência concorrente cria apenas uma mensagem, ignora tarefa antiga e 
  assert.equal((await runSchedule(a.id,'recurring',due)).queued,0);
  await setScheduleStatus(a.id,'recurring','PAUSED');assert.equal((await db.query('SELECT status FROM publications WHERE id=$1',[pub.id])).rows[0].status,'CANCELLED');
  assert.equal((await runSchedule(a.id,'recurring')).queued,0);
+ closeWhatsappPilotForTest();
 });
 test('feeds rejeitam destinos privados, redirects privados, HTML e excesso de tamanho',async()=>{
  await assert.rejects(()=>fetchOfferFeed('https://127.0.0.1/data'));

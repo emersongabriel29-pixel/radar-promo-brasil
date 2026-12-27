@@ -3,6 +3,8 @@ import { db } from 'lib/radar-db.js';
 import { parseOfferMessage } from 'lib/offer-message-parser.js';
 import { formatPromo } from 'lib/promo-message.js';
 import { classifyProduct } from 'lib/category-classifier.js';
+import { evaluatePolicyGate, recordPolicyDecision } from 'lib/policy-gate.js';
+import { loadPilotConfig } from 'lib/pilot.js';
 
 export const access='public';
 export const methods=['POST'];
@@ -84,9 +86,13 @@ export default async function(req,res){
         [uid(),accountId,parsed.title,parsed.marketplace,parsed.originalPrice||null,parsed.currentPrice,parsed.affiliateUrl||parsed.productUrl,parsed.productUrl,parsed.couponUrl||null,parsed.couponCode||null,parsed.discountPercent,Math.max(35,Math.min(98,45+parsed.discountPercent)),promo.message,fp,parsed.affiliateLinkDetected?'PENDING':'NEEDS_AFFILIATE_LINK',category.subcategory,JSON.stringify(category.tags||[]),category.confidence||0,parsed.affiliateLinkDetected?'awaiting_official_price_and_manual_review':'missing_verified_affiliate_link',parsed.marketplace]
       );
       if(inserted.rows.length){
+        // Porta única (Clone): importa como PENDING e nunca publica
+        // direto; publicação só pelo automático/manual sob os tetos.
+        const cloneGate=evaluatePolicyGate({entry:'clone',pilot:await loadPilotConfig(),delivery:false});
+        await recordPolicyDecision(db,accountId,cloneGate,{offerId:inserted.rows[0].id});
         await db.query("UPDATE monitors SET captured_count=captured_count+1,last_run_at=now(),last_error='' WHERE id=$1 AND account_id=$2",[monitors[0].id,accountId]);
         await db.query("UPDATE webhook_events SET status='PROCESSED',item_count=1,response=$3::jsonb,processed_at=now(),updated_at=now() WHERE provider='evolution_whatsapp' AND event_key=$1 AND account_id=$2",[eventKey,accountId,JSON.stringify({imported:1,autoPublished:0})]);
-        return res.json({ok:true,imported:1,autoPublished:0,reviewRequired:true,offerId:inserted.rows[0].id});
+        return res.json({ok:true,imported:1,autoPublished:0,reviewRequired:true,offerId:inserted.rows[0].id,policy:{entry:'clone',code:'POLICY_ALLOWED_IMPORT_ONLY'}});
       }
       await db.query("UPDATE webhook_events SET status='PROCESSED',item_count=0,response=$3::jsonb,processed_at=now(),updated_at=now() WHERE provider='evolution_whatsapp' AND event_key=$1 AND account_id=$2",[eventKey,accountId,JSON.stringify({duplicates:1})]);
       return res.json({ok:true,imported:0,duplicates:1,autoPublished:0});

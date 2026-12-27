@@ -228,7 +228,7 @@ async function fetchProtected(path,options){
 }
 function loginGateHTML(error,retryAction){
   var url=error&&error.loginUrl?safeUrl(error.loginUrl):'';
-  return '<div class="empty empty-state" role="alert"><b>Sessão necessária</b><p>'+esc((error&&error.message)||'Sua sessão expirou.')+' Esta aba exige login de membro/admin do Hatchable; nenhuma função foi removida.</p><div class="actions" style="justify-content:center">'+(url?'<a class="btn" href="'+esc(url)+'">Entrar</a>':'')+(retryAction?'<button class="btn secondary" type="button" data-action="'+retryAction+'">Tentar novamente</button>':'')+'</div></div>';
+  return '<div class="empty empty-state" role="alert"><b>Sessão necessária</b><p>'+esc((error&&error.message)||'Sua sessão expirou.')+' Esta aba exige login de membro/admin do Hatchable; nenhuma função foi removida.</p><div class="actions" style="justify-content:center">'+(url?'<a class="btn" href="'+esc(safeUrl(url))+'">Entrar</a>':'')+(retryAction?'<button class="btn secondary" type="button" data-action="'+retryAction+'">Tentar novamente</button>':'')+'</div></div>';
 }
 function isSessionRestore(error){return error&&error.code==='SESSION_RESTORE';}
 

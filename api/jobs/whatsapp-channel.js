@@ -10,6 +10,8 @@ import { loadPilotConfig } from 'lib/pilot.js';
 import { filterByDestinationDayCap, pilotTurnLimit } from 'lib/pilot-core.js';
 import { loadWhatsappChannelReady, loadWhatsappPilotContainment } from 'lib/whatsapp-containment.js';
 import { settleDispatchRecheck } from 'lib/offer-expiry.js';
+import { loadPolicyCounts, policyDayStartSql, policyTurnSlots, recordPolicyDecision } from 'lib/policy-gate.js';
+import { isMediaError, planMediaFailure, validateOfferMedia } from 'lib/media-policy.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -66,8 +68,8 @@ export default async function(req, res) {
     const groupIds = [...new Set(candidates.map(row => row.groupId))];
     const delivered = (await db.query(`
       SELECT group_id,count(*)::int AS delivered FROM publications
-      WHERE group_id=ANY($1::text[]) AND status='PUBLISHED'
-        AND published_at >= (date_trunc('day',now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')
+      WHERE group_id=ANY($1::text[])
+        AND (status='DISPATCHING' OR (status='PUBLISHED' AND published_at >= ${policyDayStartSql()}))
       GROUP BY group_id`, [groupIds])).rows;
     candidates = filterByDestinationDayCap(candidates,
       Object.fromEntries(delivered.map(row => [row.group_id, row.delivered])), pilot);
@@ -82,9 +84,11 @@ export default async function(req, res) {
   let processed = 0, published = 0, failed = 0, unconfirmed = 0, waitingConnection = 0, deferred = 0, cancelled = 0, claimed = 0;
   // Backfill: janela 8x o turno; item barrado na rechecagem não consome
   // a vaga do piloto — o próximo candidato entra no mesmo turno.
+  const policyCounts = await loadPolicyCounts(db, candidates[0]?.accountId || '');
+  const effectiveTurnLimit = Math.min(turnLimit, policyTurnSlots({ pilot, counts: policyCounts }));
   for (const item of candidates) {
-    if (processed >= turnLimit) break;
-    const claim = await claimPublication(db, item.id, item.accountId, null, { whatsappPilot: containment });
+    if (processed >= effectiveTurnLimit) break;
+    const claim = await claimPublication(db, item.id, item.accountId, null, { whatsappPilot: containment, policy: pilot });
     if (!claim) continue;
     claimed++;
     const recheck = await settleDispatchRecheck({
@@ -92,6 +96,14 @@ export default async function(req, res) {
     });
     if (recheck.action !== 'send') {
       if (recheck.action === 'cancel') cancelled++; else deferred++;
+      continue;
+    }
+    const mediaCheck = validateOfferMedia({ contentType: item.contentType, imageUrl: item.imageUrl || item.offerImageUrl, imageStorageKey: item.imageStorageKey });
+    if (!mediaCheck.valid) {
+      await db.query("UPDATE publications SET status='FAILED',error_message=$3,next_attempt_at=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",
+        [item.id, item.accountId, 'MEDIA_INVALID_TERMINAL: ' + mediaCheck.code, claim.dispatchToken]);
+      await recordPolicyDecision(db, item.accountId, { allowed:false, code:mediaCheck.code, entry:'whatsapp-channel', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
+      failed++;
       continue;
     }
     processed++;
@@ -112,11 +124,10 @@ export default async function(req, res) {
       }
       let imageUrl='';
       if(item.contentType!=='MESSAGE'&&(item.imageStorageKey||item.imageUrl||item.offerImageUrl)){
-        try{imageUrl=String(await cacheOfferImage({...item,imageUrl:item.imageUrl||item.offerImageUrl},db)||'').trim();}
-        catch(mediaError){
-          if(!String(mediaError?.code||'').startsWith('MEDIA_'))throw mediaError;
-          console.warn('whatsapp media unavailable; using text fallback',item.id,String(mediaError?.code||'MEDIA_ERROR').slice(0,60));
-        }
+        // Sem fallback texto: erro de mídia sobe para planMediaFailure
+        // (permanente FAILED terminal; transitório RETRY com teto).
+        imageUrl=String(await cacheOfferImage({...item,imageUrl:item.imageUrl||item.offerImageUrl},db)||'').trim();
+        if(!imageUrl)throw Object.assign(new Error('Mídia indisponível para o canal.'),{code:'MEDIA_FETCH_FAILED'});
       }
       const result = await sendWhatsAppChannelText({ channel: item.groupExternalId, message, publicationId: item.id, imageUrl });
       if (result.status === 'WAITING_CONFIRMATION') {
@@ -129,6 +140,14 @@ export default async function(req, res) {
         published++;
       }
     } catch (error) {
+      if (isMediaError(error)) {
+        const plan = planMediaFailure({ error, attempts: Number(item.attempts || 0) + 1 });
+        await db.query("UPDATE publications SET status=$3,error_message=$4,next_attempt_at=CASE WHEN $5::int IS NULL THEN NULL ELSE now()+($5::text||' seconds')::interval END WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$6",
+          [item.id, item.accountId, plan.status, plan.reason + ': ' + clean(error?.message || plan.code), plan.nextAttemptSeconds, claim.dispatchToken]);
+        if (plan.terminal) await recordPolicyDecision(db, item.accountId, { allowed:false, code:plan.code, entry:'whatsapp-channel', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
+        failed++;
+        continue;
+      }
       const code = String(error?.code || '');
       const status = code === 'SETUP_REQUIRED' || code === 'WHATSAPP_API_UNAVAILABLE' ? 'WAITING_CONNECTION' : (Number(item.attempts || 0) < 3 ? 'RETRY' : 'FAILED');
       const message = status === 'WAITING_CONNECTION'

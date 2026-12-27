@@ -7,6 +7,9 @@ import { moneyCents } from 'lib/validation.js';
 import {offerImage} from 'lib/offer-images.js';
 import {claimNextWhatsapp,reportWhatsappConnection} from 'lib/whatsapp-rotation.js';
 import {loadWhatsappPilotContainment} from 'lib/whatsapp-containment.js';
+import {loadPilotConfig} from 'lib/pilot.js';
+import {evaluatePolicyGate,loadPolicyCounts,policyTurnSlots,recordPolicyDecision} from 'lib/policy-gate.js';
+import {validateOfferMedia} from 'lib/media-policy.js';
 import {settleDispatchRecheck} from 'lib/offer-expiry.js';
 import {publicationPrioritySql,discoveryPriorityJoin} from 'lib/publication-priority.js';
 import {trackingUrl,applyTrackingToMessage,DEFAULT_ORIGIN} from 'lib/tracking-link.js';
@@ -51,10 +54,27 @@ async function pull(body,eventId,accountId){
   if(!containment.pilotOpen||!containment.pilotDestinationIds.length){
     return {items:[],deferred:0,cancelled:0,whatsappPilot:{open:containment.pilotOpen,allowedDestinations:containment.pilotDestinationIds.length},reason:containment.pilotOpen?'WHATSAPP_PILOT_DESTINATION_NOT_ALLOWED':'WHATSAPP_PILOT_NOT_OPEN'};
   }
-  const r=await db.query(`SELECT p.id,p.offer_id AS "offerId",p.content_type AS "contentType",p.message,p.image_url AS \"imageUrl\",COALESCE(p.image_storage_key,o.image_storage_key) AS \"imageStorageKey\",p.attempts,p.mention_all AS \"mentionAll\",o.title,o.image_url AS \"offerImageUrl\",o.affiliate_url AS \"affiliateUrl\",o.current_price AS \"currentPrice\",g.name AS \"groupName\",g.external_id AS \"groupExternalId\" FROM publications p LEFT JOIN offers o ON o.id=p.offer_id AND o.account_id=p.account_id ${discoveryPriorityJoin('o','d')} JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id WHERE p.account_id=$1 AND p.status IN ('READY','RETRY') AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now()) AND g.status='ACTIVE' AND g.platform='WHATSAPP' AND g.whatsapp_destination_type='GROUP' AND g.id=ANY($3::text[]) AND NULLIF(trim(g.external_id),'') IS NOT NULL AND (p.content_type='MESSAGE' OR p.image_storage_key IS NOT NULL OR o.image_storage_key IS NOT NULL OR o.image_url IS NOT NULL OR lower(split_part(p.image_url, '?', 1)) LIKE ANY (ARRAY['%.jpg','%.jpeg','%.png','%.webp','%.gif','%.avif','%.bmp'])) AND ${eligiblePublication} ORDER BY ${publicationPrioritySql('p','o','d')} DESC,p.created_at,p.id LIMIT $2`,[accountId,Math.min(80,max*4),containment.pilotDestinationIds]);
+  const r=await db.query(`SELECT p.id,p.offer_id AS "offerId",p.content_type AS "contentType",p.message,p.image_url AS \"imageUrl\",COALESCE(p.image_storage_key,o.image_storage_key) AS \"imageStorageKey\",p.attempts,p.mention_all AS \"mentionAll\",o.title,o.image_url AS \"offerImageUrl\",o.affiliate_url AS \"affiliateUrl\",o.current_price AS \"currentPrice\",g.id AS \"groupId\",g.name AS \"groupName\",g.external_id AS \"groupExternalId\" FROM publications p LEFT JOIN offers o ON o.id=p.offer_id AND o.account_id=p.account_id ${discoveryPriorityJoin('o','d')} JOIN promo_groups g ON g.id=p.group_id AND g.account_id=p.account_id WHERE p.account_id=$1 AND p.status IN ('READY','RETRY') AND (p.next_attempt_at IS NULL OR p.next_attempt_at<=now()) AND g.status='ACTIVE' AND g.platform='WHATSAPP' AND g.whatsapp_destination_type='GROUP' AND g.id=ANY($3::text[]) AND NULLIF(trim(g.external_id),'') IS NOT NULL AND (p.content_type='MESSAGE' OR p.image_storage_key IS NOT NULL OR o.image_storage_key IS NOT NULL OR o.image_url IS NOT NULL OR lower(split_part(p.image_url, '?', 1)) LIKE ANY (ARRAY['%.jpg','%.jpeg','%.png','%.webp','%.gif','%.avif','%.bmp'])) AND ${eligiblePublication} ORDER BY ${publicationPrioritySql('p','o','d')} DESC,p.created_at,p.id LIMIT $2`,[accountId,Math.min(80,max*4),containment.pilotDestinationIds]);
+  // Porta única de política no pull GROUP (lacuna fechada): tetos do
+  // piloto 2/turno total e 2/destino/dia (America/Sao_Paulo) contando
+  // TODOS os caminhos juntos (publications é o livro único), mídia
+  // inválida barra sem fallback texto e recusa fica registrada. A
+  // guarda atômica no claim (lib/delivery.js) é o backstop sob a trava
+  // da conta contra corrida com outro turno.
+  const pilot=await loadPilotConfig();
+  const counts=await loadPolicyCounts(db,accountId);
+  const turnLimit=Math.min(max,policyTurnSlots({pilot,counts}));
+  if(turnLimit<=0){
+    const decision=evaluatePolicyGate({entry:'whatsapp-pull',platform:'WHATSAPP',destinationId:containment.pilotDestinationIds[0],pilot,whatsapp:containment,counts,delivery:true});
+    await recordPolicyDecision(db,accountId,decision,{});
+    return {items:[],deferred:0,cancelled:0,whatsappPilot:{open:true,allowedDestinations:containment.pilotDestinationIds.length},policy:{mode:pilot.mode,maxPerTurn:pilot.maxPerTurn,turnLimit:0},reason:decision.code};
+  }
   const claimedItems=[];let deferred=0,cancelled=0;
   for(const item of r.rows){
-    if(claimedItems.length>=max)break;
+    if(claimedItems.length>=turnLimit)break;
+    const media=validateOfferMedia({contentType:item.contentType,imageUrl:item.imageUrl||item.offerImageUrl,imageStorageKey:item.imageStorageKey});
+    const gate=evaluatePolicyGate({entry:'whatsapp-pull',platform:'WHATSAPP',destinationId:item.groupId||'',pilot,whatsapp:containment,counts,turnUsed:claimedItems.length,delivery:true,media:media.valid?null:{imageUrl:item.imageUrl||item.offerImageUrl,imageStorageKey:item.imageStorageKey},contentType:item.contentType});
+    if(!gate.allowed){deferred++;await recordPolicyDecision(db,accountId,gate,{offerId:item.offerId,publicationId:item.id});continue;}
     const claimed=await claimNextWhatsapp(item.id,accountId);
     if(!claimed)continue;
     // DISPATCHING de grupo também recheca (block): velho/sem caminho não
@@ -62,9 +82,11 @@ async function pull(body,eventId,accountId){
     // Janela 4x = backfill: barrado não consome a vaga do pull.
     const recheck=await settleDispatchRecheck({publicationId:item.id,accountId,dispatchToken:claimed.dispatchToken,item});
     if(recheck.action!=='send'){if(recheck.action==='cancel')cancelled++;else deferred++;continue;}
+    counts.dispatchingTotal+=1;
+    if(item.groupId){const slot=counts.byDestination[item.groupId]||(counts.byDestination[item.groupId]={publishedToday:0,dispatching:0,usedToday:0});slot.dispatching+=1;slot.usedToday+=1;}
     {const originalAffiliate=String(item.affiliateUrl||'').trim(),trackedUrl=trackingUrl(DEFAULT_ORIGIN,item.id)||originalAffiliate,storefrontUrl=(await db.query('SELECT collshp_url FROM storefront_settings WHERE account_id=$1',[accountId])).rows[0]?.collshp_url||'',baseMessage=String(item.message||''),baseMessageTracked=applyTrackingToMessage(baseMessage,originalAffiliate,trackedUrl),message=storefrontUrl&&!baseMessageTracked.includes(storefrontUrl)?baseMessageTracked+String.fromCharCode(10,10)+'Veja mais ofertas na minha vitrine: '+storefrontUrl:baseMessageTracked;claimedItems.push({...item,...claimed,affiliateUrl:originalAffiliate,message,imageUrl:item.contentType==='MESSAGE'?null:await offerImage({...item,imageUrl:item.imageUrl||item.offerImageUrl},{publicAccess:true}),attempts:item.attempts+1,deliveryContract:'rpb.v2'});}
   }
-  return {items:claimedItems,deferred,cancelled,whatsappPilot:{open:true,allowedDestinations:containment.pilotDestinationIds.length}};
+  return {items:claimedItems,deferred,cancelled,whatsappPilot:{open:true,allowedDestinations:containment.pilotDestinationIds.length},policy:{mode:pilot.mode,maxPerTurn:pilot.maxPerTurn,maxPerDestinationDay:pilot.maxPerDestinationDay,turnLimit}};
 }
 
 async function result(body,eventId,accountId){
