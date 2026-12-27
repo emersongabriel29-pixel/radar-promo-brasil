@@ -22,7 +22,7 @@ export default function(req,res){applyPageSecurityHeaders(res);res.setHeader('Co
     <link rel="stylesheet" href="/radar.css?v=20261016-v6" />
     <link rel="stylesheet" href="/radar-theme-v5.css?v=20261019-offers-workspace-v1" />
     <link rel="stylesheet" href="/ai-usage.css?v=20261029-v1" />
-    <link rel="stylesheet" href="/radar-panel-v6.css?v=20261227-reestruturacao-v1" />
+    <link rel="stylesheet" href="/radar-panel-v6.css?v=20261227-sessao-responsivo-v2" />
   </head>
   <body><a class="skip-link" href="#content">Ir para o conteúdo</a>
     <div class="app">
@@ -75,7 +75,7 @@ export default function(req,res){applyPageSecurityHeaders(res);res.setHeader('Co
       </div>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="/radar.js?v=20261227-reestruturacao-v1" defer></script>
+    <script src="/radar.js?v=20261227-sessao-responsivo-v2" defer></script>
   </body>
 </html>
 `);}

@@ -51,3 +51,26 @@ religado, publicado ou enviado.
 Build de fonte e teste do menu executados na tarefa; suíte completa e
 sincronização GitHub↔Hatchable registradas no relatório da tarefa.
 Rollback: reverter o commit e redeployar a versão anterior no Hatchable.
+
+## Continuação — sessão das 4 abas + responsivo (2026-12-27)
+Autorização literal de Emerson: "Pode processar o clone local do Radar e
+sincronizar os dois lados".
+- Causa do `login_required`: Escalonador (`/api/settings/publication-scheduler`,
+  member), Site/App (`/api/admin/destinations-health`, member) e Consumo de
+  IA (`/api/admin/ai-usage`, admin) são as rotas que exigem sessão de
+  colaborador Hatchable; reload perdia a sessão e o erro cru aparecia.
+- Correção sem afrouxar segurança (access member/admin intactos no
+  servidor): `fetchProtected` detecta 401 `login_required`, restaura a
+  sessão uma vez pelo `login_url` oficial da plataforma guardando a aba de
+  retorno; se já tentou há menos de 5 min, mostra botão "Entrar" claro +
+  "Tentar novamente" (`loginGateHTML`), nunca o erro cru. Reload volta à
+  aba guardada.
+- Responsivo: breakpoint único de 900px (antes drawer 850 × menu/inert
+  900 deixava a faixa 851–900 quebrada), menu recolhível com shade,
+  alvos de toque de 44px, `overflow-x` contido, tabelas com rolagem
+  própria, grids/métricas colapsando em celular.
+- 25 abas reconferidas: nenhuma função removida, cada uma na sua aba,
+  selos pelo status real, confirmações nas ações que enviam/publicam/geram.
+- Arquivos: `public/radar.js`, `public/radar-panel-v6.css`,
+  `pages/index.js` (cache-bust), `tests/menu-destinos-site-app.test.mjs`.
+- Coleta/publicação seguem desligadas; nada enviado.

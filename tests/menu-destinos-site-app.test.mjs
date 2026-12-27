@@ -91,3 +91,28 @@ test('rota admin exige membro, é GET e tem rate-limit', () => {
   assert.ok(route.includes('createKeyedRateLimiter'));
   assert.ok(!route.includes('node:https') && !route.includes('node:dns'));
 });
+
+test('sessão member/admin: login_required restaura uma vez e mostra Entrar', () => {
+  const css = fs.readFileSync(new URL('../public/radar-panel-v6.css', import.meta.url), 'utf8');
+  assert.ok(radar.includes('async function fetchProtected'));
+  assert.ok(radar.includes("data.error==='login_required'"));
+  assert.ok(radar.includes('login_url'));
+  assert.ok(radar.includes('SESSION_RESTORE'));
+  assert.ok(radar.includes('loginGateHTML'));
+  assert.ok(radar.includes('>Entrar</a>'));
+  for (const route of ['/api/admin/destinations-health', '/api/admin/ai-usage', '/api/settings/publication-scheduler'])
+    assert.ok(radar.includes(`fetchProtected`) && radar.includes(route), `rota sem fetchProtected: ${route}`);
+  assert.equal((radar.match(/fetchProtected\(/g) || []).length, 5);
+  // segurança não afrouxa: rotas seguem member/admin no servidor
+  const scheduler = fs.readFileSync(new URL('../api/settings/publication-scheduler.js', import.meta.url), 'utf8');
+  const health = fs.readFileSync(new URL('../api/admin/destinations-health.js', import.meta.url), 'utf8');
+  const aiUsage = fs.readFileSync(new URL('../api/admin/ai-usage.js', import.meta.url), 'utf8');
+  assert.ok(scheduler.includes("access = 'member'"));
+  assert.ok(health.includes("access = 'member'"));
+  assert.ok(aiUsage.includes("access='admin'"));
+  // responsivo: breakpoint único, drawer e toque 44px
+  assert.ok(css.includes('@media(max-width:900px)'));
+  assert.ok(css.includes('translateX(-105%)'));
+  assert.ok(css.includes('min-height:44px'));
+  assert.ok(css.includes('overflow-x:hidden'));
+});

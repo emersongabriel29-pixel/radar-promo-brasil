@@ -200,6 +200,38 @@ function pillFor(status){
   return '<span class="pill '+tone+'">'+esc(LABEL[status]||status||"—")+'</span>';
 }
 function confirmAction(msg){return confirm(msg);}
+// Sessão Hatchable (member/admin): a plataforma responde 401
+// {error:'login_required', login_url} quando a sessão não acompanha a
+// chamada (ex.: reload). Restauramos uma vez pelo login_url oficial,
+// guardando a aba para voltar a ela; se já tentamos há pouco, mostramos
+// botão "Entrar" claro em vez do erro cru. Segurança intacta: as rotas
+// continuam member/admin, nada é afrouxado no cliente.
+var SESSION_RESTORE_KEY='radarSessionRestoreAt',SESSION_TAB_KEY='radarReturnTab';
+function sessionLoginUrl(data){return data&&(data.login_url||data.loginUrl)||'';}
+function isLoginRequired(response,data){return response.status===401&&data&&data.error==='login_required';}
+async function fetchProtected(path,options){
+  var opts=Object.assign({credentials:'same-origin'},options||{});
+  var response=await fetch(path,opts),data=await response.json().catch(function(){return {};});
+  if(isLoginRequired(response,data)){
+    var loginUrl=sessionLoginUrl(data),tried=0;
+    try{tried=Number(sessionStorage.getItem(SESSION_RESTORE_KEY)||0);}catch(e){}
+    if(loginUrl&&Date.now()-tried>5*60*1000){
+      try{sessionStorage.setItem(SESSION_RESTORE_KEY,String(Date.now()));sessionStorage.setItem(SESSION_TAB_KEY,current);}catch(e){}
+      location.assign(loginUrl);
+      var restoring=new Error('Restaurando sua sessão…');restoring.code='SESSION_RESTORE';throw restoring;
+    }
+    var err=new Error('Sua sessão expirou. Entre novamente para ver esta aba.');
+    err.code='LOGIN_REQUIRED';err.loginUrl=loginUrl;throw err;
+  }
+  if(response.ok){try{sessionStorage.removeItem(SESSION_RESTORE_KEY);}catch(e){}}
+  return {response:response,data:data};
+}
+function loginGateHTML(error,retryAction){
+  var url=error&&error.loginUrl?safeUrl(error.loginUrl):'';
+  return '<div class="empty empty-state" role="alert"><b>Sessão necessária</b><p>'+esc((error&&error.message)||'Sua sessão expirou.')+' Esta aba exige login de membro/admin do Hatchable; nenhuma função foi removida.</p><div class="actions" style="justify-content:center">'+(url?'<a class="btn" href="'+esc(url)+'">Entrar</a>':'')+(retryAction?'<button class="btn secondary" type="button" data-action="'+retryAction+'">Tentar novamente</button>':'')+'</div></div>';
+}
+function isSessionRestore(error){return error&&error.code==='SESSION_RESTORE';}
+
 function offersWorkspace(){
   return stateStrip()+offers()+offerBuilderSettingsPanel();
 }
@@ -1262,25 +1294,26 @@ function whatsappConnectionsView() {
 // --- Destinos Site e App: somente leitura (Fases 1-2, 2026-12-26) ---
 // Dados de GET /api/admin/destinations-health (auth de membro). Campo sem
 // fonte automática chega null e é exibido como "sem fonte ainda".
-var destinationsHealthData = null, destinationsHealthError = "";
+var destinationsHealthData = null, destinationsHealthError = null;
 function noSource(v) { return v == null || v === "" ? "sem fonte ainda" : v; }
 function healthRow(label, value, source) {
   return '<div class="integration"><div class="grow"><b>' + esc(label) + '</b><div class="muted">' + esc(noSource(value)) + (source ? " · fonte: " + esc(source) : "") + "</div></div></div>";
 }
 async function loadDestinationsHealth() {
   try {
-    var response = await fetch("/api/admin/destinations-health"), data = await response.json();
+    var result = await fetchProtected("/api/admin/destinations-health"), response = result.response, data = result.data;
     if (!response.ok) throw Error(data.error || "Não foi possível consultar Site/App.");
-    destinationsHealthData = data; destinationsHealthError = "";
+    destinationsHealthData = data; destinationsHealthError = null;
   } catch (error) {
-    destinationsHealthError = error.message || "Falha ao consultar Site/App.";
+    if (isSessionRestore(error)) return;
+    destinationsHealthError = error;
   }
   if (current === "site" || current === "app") render();
 }
 function destinationsHealthShell(title, subtitle, body) {
   if (!destinationsHealthData && !destinationsHealthError) loadDestinationsHealth();
   var state = destinationsHealthError
-    ? '<div class="empty" role="alert"><b>Não foi possível consultar</b><p>' + esc(destinationsHealthError) + '</p><button class="btn" data-action="loadDestinationsHealth()">Tentar novamente</button></div>'
+    ? (destinationsHealthError.code === "LOGIN_REQUIRED" ? loginGateHTML(destinationsHealthError, "loadDestinationsHealth()") : '<div class="empty" role="alert"><b>Não foi possível consultar</b><p>' + esc(destinationsHealthError.message || destinationsHealthError) + '</p><button class="btn" data-action="loadDestinationsHealth()">Tentar novamente</button></div>')
     : !destinationsHealthData
       ? '<div class="empty">Consultando saúde do destino…</div>'
       : body(destinationsHealthData);
@@ -2648,7 +2681,7 @@ async function loadAIUsage(){
   var status=document.getElementById('ai-usage-status'),metrics=document.getElementById('ai-usage-metrics');
   if(status)status.textContent='Atualizando dados...';
   try{
-    var response=await fetch('/api/admin/ai-usage?window='+encodeURIComponent(period),{headers:{Accept:'application/json'}}),data=await response.json();
+    var result=await fetchProtected('/api/admin/ai-usage?window='+encodeURIComponent(period),{headers:{Accept:'application/json'}}),response=result.response,data=result.data;
     if(!response.ok)throw Error(data.error||'Não foi possível consultar o consumo.');
     var t=data.totals||{},pause=data.gemini_control||{},gemini=data.gemini||{},gt=gemini.totals||{},gp=gemini.control||{};
     if(status)status.innerHTML=pause.paused?'<b>Gemini em pausa global</b><span>Até '+esc(new Date(pause.paused_until).toLocaleString('pt-BR'))+'. As rotas protegidas devem evitar novas chamadas Gemini.</span>':'<b>Gemini sem pausa global registrada</b><span>O controle de cota está ativo. Os limites gratuitos do Google continuam sujeitos ao projeto e ao modelo.</span>';
@@ -2682,7 +2715,7 @@ async function loadAIUsage(){
       ['Gasto reportado hoje',aiUsageMoney(data.spend_today_usd)]
     ].map(function(x){return '<div><small>'+x[0]+'</small><b>'+x[1]+'</b></div>';}).join('');
     var updated=document.getElementById('ai-usage-updated');if(updated)updated.textContent='Atualizado em '+new Date().toLocaleString('pt-BR');
-  }catch(error){if(status)status.textContent=error.message;if(metrics)metrics.innerHTML='<div class="empty">Falha ao carregar os dados. Verifique sua sessão e tente novamente.</div>';toast(error.message||'Falha ao consultar IA.');}
+  }catch(error){if(isSessionRestore(error))return;if(error.code==='LOGIN_REQUIRED'){if(status)status.innerHTML=loginGateHTML(error,'loadAIUsage()');if(metrics)metrics.innerHTML='';return;}if(status)status.textContent=error.message;if(metrics)metrics.innerHTML='<div class="empty">Falha ao carregar os dados. Verifique sua sessão e tente novamente.</div>';toast(error.message||'Falha ao consultar IA.');}
 }
 
 function render() {
@@ -4315,6 +4348,7 @@ async function loadNow(){
     if(data.messageTemplatesData&&Array.isArray(data.messageTemplatesData.templates))data.messageTemplates=data.messageTemplatesData.templates;
     D=Object.assign({},D,data,data.messageTemplatesData?{messageTemplates:data.messageTemplatesData.templates}: {});D.loadFailures=failures;
     var hash=decodeURIComponent(location.hash.slice(1));
+    if(!hash){try{hash=sessionStorage.getItem(SESSION_TAB_KEY)||'';if(hash)sessionStorage.removeItem(SESSION_TAB_KEY);}catch(e){}}
     if(hash)show(hash);else render();
     if(failures.length)document.getElementById('content').insertAdjacentHTML('afterbegin','<div role="alert" class="partial-error">Algumas áreas não puderam ser atualizadas: '+esc(failures.join(', '))+'. <button class="btn secondary" data-action="load()">Tentar novamente</button></div>');
   }catch(error){
@@ -4944,7 +4978,7 @@ function publicationSchedulerView(){
 async function loadPublicationSchedulerSettings(){
   var status=document.getElementById('ps-status');
   try{
-    var response=await fetch('/api/settings/publication-scheduler'),data=await response.json();
+    var result=await fetchProtected('/api/settings/publication-scheduler'),response=result.response,data=result.data;
     if(!response.ok)throw Error(data.error||'Falha ao carregar o escalonador.');
     var s=data.settings||{},enabled=document.getElementById('ps-enabled'),interval=document.getElementById('ps-interval'),batch=document.getElementById('ps-batch');
     if(enabled)enabled.checked=s.enabled!==false;if(interval)interval.value=s.intervalMinutes||10;if(batch)batch.value=s.batchSize||20;
@@ -4956,7 +4990,7 @@ async function loadPublicationSchedulerSettings(){
         '<div class="field"><label>Intervalo (min)</label><input class="input" type="number" min="1" max="1440" data-ps-interval value="'+(x.intervalMinutes==null?'':Number(x.intervalMinutes))+'" placeholder="Padrão"></div></div>';
     }).join('')||'<p class="muted">Nenhuma origem detectada ainda. Conecte uma API ou importe uma oferta para registrá-la.</p>';
     if(status)status.textContent='Configurações carregadas. Último turno: '+(s.lastRunAt?new Date(s.lastRunAt).toLocaleString('pt-BR'):'ainda não executado')+'. Próximo turno: '+(s.nextTurnAt?new Date(s.nextTurnAt).toLocaleString('pt-BR'):'aguardando ativação')+'.';
-  }catch(error){if(status)status.textContent=error.message||'Não foi possível carregar as configurações.';}
+  }catch(error){if(isSessionRestore(error))return;if(status)status.innerHTML=error.code==='LOGIN_REQUIRED'?loginGateHTML(error,'loadPublicationSchedulerSettings()'):esc(error.message||'Não foi possível carregar as configurações.');}
 }
 async function savePublicationSchedulerSettings(){
   var enabled=Boolean(document.getElementById('ps-enabled')?.checked);
@@ -4969,11 +5003,11 @@ async function savePublicationSchedulerSettings(){
   var sourceConfig={};rows.forEach(function(x){sourceConfig[x.source]={enabled:x.enabled,batchSize:x.batchSize,intervalMinutes:x.intervalMinutes};});
   var status=document.getElementById('ps-status');
   try{
-    var response=await fetch('/api/settings/publication-scheduler',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,intervalMinutes,batchSize,sourceOrder,sourceConfig})}),data=await response.json();
+    var result=await fetchProtected('/api/settings/publication-scheduler',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,intervalMinutes,batchSize,sourceOrder,sourceConfig})}),response=result.response,data=result.data;
     if(!response.ok)throw Error(data.error||'Falha ao salvar o escalonador.');
     if(status)status.textContent='Escalonador salvo. O processamento foi acordado para aplicar as novas regras.';
     toast('Configurações do escalonador salvas.');await loadPublicationSchedulerSettings();
-  }catch(error){if(status)status.textContent=error.message||'Não foi possível salvar.';toast(error.message||'Falha ao salvar o escalonador.');}
+  }catch(error){if(isSessionRestore(error))return;if(status)status.innerHTML=error.code==='LOGIN_REQUIRED'?loginGateHTML(error,'loadPublicationSchedulerSettings()'):esc(error.message||'Não foi possível salvar.');toast(error.message||'Falha ao salvar o escalonador.');}
 }
 async function connectN8nMcp(){
   try{
