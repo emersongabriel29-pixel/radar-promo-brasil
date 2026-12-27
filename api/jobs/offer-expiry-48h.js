@@ -2,6 +2,7 @@ import { db } from 'lib/radar-db.js';
 import { expireStaleOffers } from 'lib/offer-expiry.js';
 import { runQueueWatchdog } from 'lib/queue-health.js';
 import { runDiscoveryRetention } from 'lib/discovery-retention.js';
+import { runMediaRetention } from 'lib/media-retention.js';
 
 // Regra das 48 horas (Emerson, 2026-12-25): oferta ativa sem revalidação
 // de preço oficial (OFFICIAL_API) há mais de 48h sai do catálogo/fila por
@@ -27,5 +28,11 @@ export default async function handler(req, res) {
   let discoveryRetention = null;
   try { discoveryRetention = await runDiscoveryRetention(); }
   catch (error) { console.error('[discovery-retention] hourly check failed', String(error?.code || error?.name || 'ERROR').slice(0, 60)); }
-  return res.json({ ok: true, rule: '48h-sem-preco-oficial', ...result, queueWatchdog, discoveryRetention });
+  // Retenção de mídia 48h (Emerson, 2026-12-27) no mesmo cron: PREVIEW
+  // por padrão; só apaga com radar_media_retention_apply=true após ele
+  // aprovar a magnitude. Mídia de oferta ativa/fresca nunca entra.
+  let mediaRetention = null;
+  try { mediaRetention = await runMediaRetention(); }
+  catch (error) { console.error('[media-retention] hourly check failed', String(error?.code || error?.name || 'ERROR').slice(0, 60)); }
+  return res.json({ ok: true, rule: '48h-sem-preco-oficial', ...result, queueWatchdog, discoveryRetention, mediaRetention });
 }

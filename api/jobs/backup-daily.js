@@ -1,14 +1,12 @@
 import { runDailyBackup } from 'lib/backups.js';
 import { getStorageQuota, retentionPreview } from 'lib/data-limits.js';
 
-// Backup diário restaurável + limites gratuitos (frente B, 2026-12-26).
-// ATIVADO por ordem explícita de Emerson em 2026-12-26: o [[cron]] em
-// hatchable.toml ("backup-daily", 47 * * * * UTC) está ativo, sincronizado
-// GitHub ↔ Hatchable. A cadência
-// horária existe para retomar backups grandes do checkpoint (formato v3 em
-// partes); o backup novo só nasce uma vez por dia por conta. Retenção de
-// dados e expurgo de backups antigos rodam só em preview aqui. Não coleta,
-// não publica, não envia mensagem, não apaga dado de produção, custo R$ 0.
+// Backup interno DESLIGADO como rotina automática em 2026-12-27 (ordem de
+// Emerson): o [[cron]] backup-daily saiu do hatchable.toml para não
+// recriar o acúmulo no storage. O backup definitivo é externo com rotação
+// (14 diárias locais + 4 semanais no Drive); a rotina externa gera sob
+// demanda via POST /api/backups, avança por esta rota, baixa e apaga o
+// interno via DELETE /api/backups. Esta rota nunca inicia backup novo.
 export const access = 'scheduler';
 export const methods = ['POST'];
 

@@ -415,14 +415,19 @@ name = "radar_shopee_max_per_round"
 required = false
 default = "10"
 description = "Máximo de ofertas Shopee processadas/importadas por rodada de coleta ou importação manual."
-# Backup diário restaurável + limites (frente B, 2026-12-26) — ATIVADO
-# por ordem explícita de Emerson em 2026-12-26, com sincronização
-# GitHub <-> Hatchable. Cadência horária (mínimo do plano Free) para
-# retomar o backup v3 em partes do checkpoint; backup novo só nasce
-# 1x/dia por conta. Retenção/expurgo só em preview no job.
-[[cron]]
-path = "/api/jobs/backup-daily"
-schedule = "47 * * * *"
+# Backup interno DESLIGADO em 2026-12-27 (ordem de Emerson): cron removido
+# para não recriar acúmulo no storage do Hatchable. Backup definitivo é
+# externo com rotação; geração sob demanda via POST /api/backups, avanço
+# via /api/jobs/backup-daily e exclusão interna via DELETE /api/backups.
+# [[cron]]
+# path = "/api/jobs/backup-daily"
+# schedule = "47 * * * *"
+
+[[config]]
+name = "radar_media_retention_apply"
+required = false
+default = "false"
+description = "Retenção de mídia 48h: false = só preview de magnitude na rotina; true apaga mídia de oferta expirada/sem revalidação. Ligar só após Emerson aprovar o preview."
 
 [[config]]
 name = "radar_db_table_limit"

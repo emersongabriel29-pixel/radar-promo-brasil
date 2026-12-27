@@ -1,12 +1,17 @@
 import { storage } from 'hatchable';
 import { db } from 'lib/radar-db.js';
-import {createAccountBackup,sha256} from 'lib/backups.js';
+import {createAccountBackup,deleteInternalBackup,sha256} from 'lib/backups.js';
 export const access='member';
-export const methods=['GET','POST'];
+export const methods=['GET','POST','DELETE'];
 export default async function(req,res){
   const account=(await db.query('SELECT id FROM accounts WHERE owner_member_id=$1',[String(req.member.id)])).rows[0];
   if(!account)return res.status(412).json({error:'Abra o painel para iniciar sua conta.'});
   try{
+    if(req.method==='DELETE'){
+      const id=String(req.query?.id||'');
+      if(!id)return res.status(400).json({error:'Informe o id do backup.'});
+      return res.json(await deleteInternalBackup(account.id,id));
+    }
     if(req.method==='POST'){
       const backup=await createAccountBackup(account.id);
       return res.status(backup.status==='COMPLETE'?201:202).json(backup);
