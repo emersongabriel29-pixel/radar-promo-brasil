@@ -1,0 +1,38 @@
+/* Radar Promo Brasil — fundação visual do painel v6 (2026-12-27)
+   Reestruturação completa: todas as funções em abas próprias visíveis.
+   Tokens únicos; identidade azul preservada. Apoio de design: Gemini
+   (camada gratuita), decisões adaptadas à identidade existente. */
+:root{
+  --rp-primary:#2563eb; --rp-primary-dark:#1d4ed8; --rp-ink:#0f172a;
+  --rp-muted:#64748b; --rp-bg:#f4f6f9; --rp-surface:#fff; --rp-line:#e2e8f0;
+  --rp-ok:#10b981; --rp-warn:#f59e0b; --rp-off:#94a3b8; --rp-err:#e74747;
+  --rp-radius:8px; --rp-radius-lg:12px; --rp-space:4px;
+}
+body{background:var(--rp-bg);color:var(--rp-ink)}
+.side{display:flex;flex-direction:column;max-height:100vh}
+.nav{overflow-y:auto;flex:1;padding-bottom:16px;scrollbar-width:thin}
+.nav-heading{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--rp-off);margin:18px 12px 6px}
+.nav button{font-size:13px;border-left:3px solid transparent;border-radius:0 var(--rp-radius) var(--rp-radius) 0}
+.nav button:hover{background:rgba(37,99,235,.08)}
+.nav button.on{background:rgba(37,99,235,.15);border-left-color:var(--rp-primary);font-weight:800}
+.state-strip{display:flex;gap:10px;align-items:flex-start;background:var(--rp-surface);border:1px solid var(--rp-line);border-left:4px solid var(--rp-off);border-radius:var(--rp-radius);padding:10px 14px;margin-bottom:16px;font-size:13px;line-height:1.45}
+.state-dot{width:10px;height:10px;border-radius:50%;margin-top:4px;flex:none;background:var(--rp-off)}
+.state-dot.off{background:var(--rp-off)}
+.card{border:1px solid var(--rp-line);border-radius:var(--rp-radius-lg);box-shadow:none}
+.btn,.input,select.input{border-radius:var(--rp-radius)}
+.pill{height:20px;font-size:11px;font-weight:700;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center}
+.pill.idle{background:#eef2f7;color:var(--rp-muted)}
+.pill.err{background:#fdecec;color:var(--rp-err)}
+.pill.warn{background:#fff4e0;color:#9a6a00}
+.pill.live{background:#e6f7f0;color:#067a55}
+.empty-state{text-align:center;padding:28px 16px;color:var(--rp-muted)}
+.empty-state b{color:var(--rp-ink);display:block;margin-bottom:6px}
+.table th{background:#f8fafc;font-size:12px}
+.table td{border-bottom:1px solid #f1f5f9}
+.group-tabs{display:none}
+.offers-workspace{display:block}
+@media(max-width:900px){
+  .state-strip{font-size:12px;padding:8px 10px}
+  .nav button{min-height:44px}
+  .actions .btn{flex:1}
+}

@@ -34,3 +34,7 @@ Autorização de Emerson: apagar a fatia 1 do Hatchable (backups internos
   Correção: exclusão paralela em ondas de 20 + updates de referência em
   massa (`= ANY`) e rota admin `POST /api/admin/media-retention-apply`
   para rodar lotes do corte sem expiração/descoberta junto.
+- Resultado do corte: 2.073 objetos apagados (520.503.766 bytes,
+  ~496,4 MiB), preview final zerado, readiness 200, fila IDLE.
+  GitHub `45ec134`, Hatchable v711, hashes conferidos. Rotina horária
+  segue ativa (`radar_media_retention_apply=true`).

@@ -15,50 +15,25 @@ import {
 
 const radar = fs.readFileSync(new URL('../public/radar.js', import.meta.url), 'utf8');
 const navBlock = radar.slice(radar.indexOf('var NAV = ['), radar.indexOf('];', radar.indexOf('var NAV = [')));
-const groupsBlock = radar.slice(radar.indexOf('var GROUPS = {'), radar.indexOf('var LABEL'));
 
-test('menu separa Canais de mensagem de Site e App', () => {
-  for (const label of ['"Central"', '"Radar"', '"Ofertas"', '"Publicações"',
-    '"Telegram"', '"WhatsApp (recolhido)"', '"Site"', '"App"',
-    '"Relatórios"', '"Configurações"']) {
-    assert.ok(navBlock.includes(label), `menu sem ${label}`);
-  }
-  for (const group of ['"Operação"', '"Canais de mensagem"', '"Site e App"', '"Análise"', '"Gestão"']) {
-    assert.ok(navBlock.includes(group), `menu sem grupo ${group}`);
-  }
-  // Ordem: Canais de mensagem e Site e App são grupos separados, nessa ordem.
-  assert.ok(navBlock.indexOf('"Operação"') < navBlock.indexOf('"Canais de mensagem"'));
-  assert.ok(navBlock.indexOf('"Canais de mensagem"') < navBlock.indexOf('"Site e App"'));
-  assert.ok(navBlock.indexOf('"Site e App"') < navBlock.indexOf('"Análise"'));
-  // Telegram/WhatsApp no grupo de canais; Site/App fora dele.
-  assert.ok(navBlock.includes('["telegram", "Telegram", "TG", "Canais de mensagem"]'));
-  assert.ok(navBlock.includes('["whatsapp", "WhatsApp (recolhido)", "WA", "Canais de mensagem"]'));
-  assert.ok(navBlock.includes('["site", "Site", "ST", "Site e App"]'));
-  assert.ok(navBlock.includes('["app", "App", "AP", "Site e App"]'));
-  assert.ok(!navBlock.includes('"Destinos"'));
-  assert.ok(navBlock.indexOf('"Análise"') < navBlock.indexOf('"Gestão"'));
-});
-
-test('legado saiu do menu principal mas continua no arquivo oculto', () => {
-  for (const legacy of ['Modo clone', 'Curador', 'Criação rápida', 'Estúdio de IA',
-    'Agente Radar Social', 'Assistente Radar', 'Tráfego', 'Gestão de leads', 'vitrine']) {
-    assert.ok(!navBlock.includes(legacy), `legado no menu: ${legacy}`);
-  }
-  assert.ok(groupsBlock.includes('archive:'));
-  for (const id of ['"clone"', '"quick"', '"curator"', '"studio"', '"growth"',
-    '"socialagent"', '"assistant"', '"leads"', '"account"']) {
-    assert.ok(groupsBlock.includes(id), `arquivo sem ${id}`);
-  }
-  // Views legadas não foram apagadas.
-  for (const fn of ['function cloneView()', 'function quick()', 'function curatorView()',
-    'function studio()', 'function growth()', 'function socialAgent()',
-    'function assistantView()', 'function leads()', 'function accountView()']) {
+test('reestruturação: 25 funções, cada uma na sua aba visível', () => {
+  const ids = [...navBlock.matchAll(/\["([a-z-]+)",/g)].map(m => m[1]);
+  assert.equal(ids.length, 25);
+  for (const id of ['dashboard','monitoring','offers','queues','templates','scheduler',
+    'telegram-groups','telegram-bots','whatsapp-groups','whatsapp-connections','site','app',
+    'clone','quick','curator','studio','growth','socialagent','assistant','leads','account',
+    'reports','integrations','security','aiusage']) assert.ok(ids.includes(id), `aba sem ${id}`);
+  for (const group of ['Operação automática','Canais de mensagem','Site e App','Clique manual avulso','Análise','Gestão'])
+    assert.ok(navBlock.includes(group), `grupo sem ${group}`);
+  assert.ok(!navBlock.includes('arquivado'));
+  for (const fn of ['function cloneView()','function quick()','function curatorView()',
+    'function studio()','function growth()','function socialAgent()',
+    'function assistantView()','function leads()','function accountView()'])
     assert.ok(radar.includes(fn), `view apagada: ${fn}`);
-  }
-  // Hashes antigos mapeados, archive acessível por hash direto.
-  assert.ok(radar.includes("channels:'telegram'"));
-  assert.ok(radar.includes("groups:'telegram-groups'"));
-  assert.ok(radar.includes("target!=='archive'"));
+  assert.ok(radar.includes("channels:'telegram-groups'"));
+  assert.ok(!radar.includes("content:'studio'"));
+  assert.ok(radar.includes('Automático é o padrão'));
+  assert.ok(radar.includes('desligadas por decisão'));
 });
 
 test('telas Site/App são somente leitura e mostram sem fonte ainda', () => {

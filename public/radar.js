@@ -75,53 +75,44 @@ var D = {
 // no grupo oculto "archive": código e rotas preservados, acesso só pelo hash
 // direto já existente (ex.: #clone, #archive). Nada foi apagado.
 var NAV = [
-  ["dashboard", "Central", "DB", "Operação"],
-  ["radar", "Radar", "RD", "Operação"],
-  ["offers", "Ofertas", "OF", "Operação"],
-  ["publishing", "Publicações", "PB", "Operação"],
-  ["telegram", "Telegram", "TG", "Canais de mensagem"],
-  ["whatsapp", "WhatsApp (recolhido)", "WA", "Canais de mensagem"],
+  ["dashboard", "Central", "DB", "Operação automática"],
+  ["monitoring", "Monitoramento 24h", "24", "Operação automática"],
+  ["offers", "Ofertas e cupons", "OF", "Operação automática"],
+  ["queues", "Filas e agendamento", "FQ", "Operação automática"],
+  ["templates", "Modelos de mensagem", "TM", "Operação automática"],
+  ["scheduler", "Escalonador", "10", "Operação automática"],
+  ["telegram-groups", "Telegram · Canais", "TG", "Canais de mensagem"],
+  ["telegram-bots", "Telegram · Bots", "BT", "Canais de mensagem"],
+  ["whatsapp-groups", "WhatsApp · Destinos", "WA", "Canais de mensagem"],
+  ["whatsapp-connections", "WhatsApp · Conexões", "CN", "Canais de mensagem"],
   ["site", "Site", "ST", "Site e App"],
   ["app", "App", "AP", "Site e App"],
+  ["clone", "Modo clone", "CL", "Clique manual avulso"],
+  ["quick", "Criação rápida", "60", "Clique manual avulso"],
+  ["curator", "Curador de ofertas", "IA", "Clique manual avulso"],
+  ["studio", "Estúdio de IA", "AI", "Clique manual avulso"],
+  ["growth", "Tráfego e redes sociais", "AD", "Clique manual avulso"],
+  ["socialagent", "Agente Radar Social", "RS", "Clique manual avulso"],
+  ["assistant", "Assistente Radar", "AI", "Clique manual avulso"],
+  ["leads", "Gestão de leads", "LD", "Clique manual avulso"],
+  ["account", "Conta, vitrine e planos", "CT", "Clique manual avulso"],
   ["reports", "Relatórios", "BI", "Análise"],
-  // Consumo de IA fica como subárea de Configurações.
-  ["settings", "Configurações", "CT", "Gestão"],
+  ["integrations", "Integrações", "IN", "Gestão"],
+  ["security", "Segurança e LGPD", "SX", "Gestão"],
+  ["aiusage", "Consumo de IA", "AI", "Gestão"],
 ];
-var GROUPS = {
-  radar: [["monitoring", "Monitoramento 24h", "24", "monitoring"]],
-  offers: [["offers", "Ofertas e cupons", "OF", "offers"]],
-  publishing: [
-    ["queues", "Filas e agendamento", "FQ", "queues"],
-    ["templates", "Modelos de mensagem", "TM", "messageTemplatesView"],
-    ["scheduler", "Escalonador de publicações", "10", "publicationSchedulerView"],
-  ],
-  telegram: [
-    ["telegram-groups", "Canais do Telegram", "TG", "telegramGroups"],
-    ["telegram-bots", "Bots e conexão", "BT", "telegramBotsView"],
-  ],
-  whatsapp: [
-    ["whatsapp-groups", "Destinos do WhatsApp", "WA", "whatsappGroups"],
-    ["whatsapp-connections", "Conexões", "CN", "whatsappConnectionsView"],
-  ],
-  settings: [
-    ["security", "Segurança e LGPD", "SX", "security"],
-    ["integrations", "Integrações", "IN", "integrations"],
-    ["aiusage", "Consumo de IA", "AI", "aiUsageView"],
-  ],
-  // Arquivo oculto: fora do menu principal, acessível só por hash direto
-  // (#archive ou o hash antigo de cada tela). Código/rotas intactos.
-  archive: [
-    ["clone", "Modo clone (arquivado)", "CL", "cloneView"],
-    ["quick", "Criação rápida (arquivado)", "60", "quick"],
-    ["curator", "Curador de ofertas (arquivado)", "IA", "curatorView"],
-    ["studio", "Estúdio de IA (arquivado)", "AI", "studio"],
-    ["growth", "Tráfego e redes sociais (arquivado)", "AD", "growth"],
-    ["socialagent", "Agente Radar Social (arquivado)", "RS", "socialAgent"],
-    ["assistant", "Assistente Radar (arquivado)", "AI", "assistantView"],
-    ["leads", "Gestão de leads (arquivado)", "LD", "leads"],
-    ["account", "Conta, vitrine e planos (arquivado)", "CT", "accountView"],
-  ],
+var VIEW_RENDER = {
+  dashboard:"dashboard", monitoring:"monitoring", offers:"offers", queues:"queues",
+  templates:"messageTemplatesView", scheduler:"publicationSchedulerView",
+  "telegram-groups":"telegramGroups", "telegram-bots":"telegramBotsView",
+  "whatsapp-groups":"whatsappGroups", "whatsapp-connections":"whatsappConnectionsView",
+  site:"siteView", app:"appView", clone:"cloneView", quick:"quick",
+  curator:"curatorView", studio:"studio", growth:"growth",
+  socialagent:"socialAgent", assistant:"assistantView", leads:"leads",
+  account:"accountView", reports:"reports", integrations:"integrations",
+  security:"security", aiusage:"aiUsageView"
 };
+var GROUPS = {};
 var LABEL = {
   PENDING: "Pendente",
   APPROVED: "Aprovada",
@@ -195,70 +186,36 @@ function switchOfferCategory(categoryId) {
   selectedGroups.offerCategory = category.id;
   show(category.views[0]);
 }
-function offersWorkspace() {
-  var category = OFFER_CATEGORIES.find(function (item) { return item.id === selectedGroups.offerCategory; }) || OFFER_CATEGORIES[0],
-    items = GROUPS.offers || [],
-    visibleItems = items.filter(function (item) { return category.views.indexOf(item[0]) !== -1; }),
-    active = visibleItems.find(function (item) { return item[0] === selectedGroups.offers; }) || visibleItems[0];
-  return '<div class="offers-workspace"><aside class="offers-rail" aria-label="Organização de Ofertas"><div class="offers-rail-intro"><span class="offers-kicker">ESPAÇO DE TRABALHO</span><h2>Ofertas</h2><p>Escolha uma área para continuar.</p></div><nav class="offers-categories" aria-label="Categorias de Ofertas">' +
-    OFFER_CATEGORIES.map(function (item) {
-      return '<button class="offers-category category-' + item.id + ' ' + (item.id === category.id ? "on" : "") + '" type="button" aria-pressed="' + (item.id === category.id) + '" data-action="switchOfferCategory(&quot;' + item.id + '&quot;)"><span class="offers-category-mark" aria-hidden="true">' + (item.id === "catalog" ? "01" : item.id === "ai" ? "02" : "03") + '</span><span class="offers-category-copy"><b>' + item.title + '</b><small>' + item.description + '</small></span><span class="offers-category-arrow" aria-hidden="true">›</span></button>';
-    }).join("") +
-    '</nav><div class="offers-rail-divider"></div><div class="offers-destinations" aria-label="Telas de ' + category.title + '"><h3>' + category.title + '</h3>' +
-    visibleItems.map(function (item) {
-      return '<button type="button" class="group-tab offers-view-tab ' + (item[0] === active[0] ? "on" : "") + '" aria-current="' + (item[0] === active[0] ? "page" : "false") + '" data-action="switchGroup(&quot;offers&quot;,&quot;' + item[0] + '&quot;)"><span class="ico" aria-hidden="true">' + item[2] + '</span><span>' + item[1] + '</span></button>';
-    }).join("") +
-    "" +
-    '</div><div class="offers-rail-foot">Catálogo automático: seleção por ranking, sem avaliação humana. Telas antigas de curadoria/IA estão arquivadas fora do menu.</div></aside><section class="offers-content" id="group-panel" aria-label="' + active[1] + '">' + window[active[3]]() + '</section></div>' + offerBuilderSettingsPanel();
+function stateStrip(){
+  var ready=(D.publications||[]).filter(function(x){return x.status==="READY"||x.status==="SCHEDULED";}).length;
+  var approved=(D.offers||[]).filter(function(x){return x.status==="APPROVED";}).length;
+  var dest=(D.groups||[]).filter(function(x){return x.status==="ACTIVE"&&String(x.externalId||"").trim();}).length;
+  return '<div class="state-strip" role="status"><span class="state-dot off" aria-hidden="true"></span><div class="grow"><b>Automático é o padrão.</b> Coleta e publicação estão <b>desligadas por decisão</b> — zero aqui é o esperado, não é erro. Fila <b>'+(ready?"com "+ready+" prontas":"IDLE (vazia)")+'</b> · freio 56/destino e 672 total · '+approved+' ofertas aprovadas · '+dest+' destinos ativos. Clique manual avulso continua disponível nas suas abas.</div></div>';
 }
-function groupPage(key) {
-  if (key === "offers") return offersWorkspace();
-  var items = GROUPS[key] || [],
-    active = items.find(function(x){return x[0]===selectedGroups[key]}) || items[0],
-    tabs = items
-      .map(function (n) {
-        return (
-          '<button class="group-tab ' +
-          (n === active ? "on" : "") +
-          '" data-action="switchGroup(\'' +
-          key +
-          "','" +
-          n[0] +
-          '\')"><span class="ico" aria-hidden="true">' +
-          n[2] +
-          "</span>" +
-          n[1] +
-          "</button>"
-        );
-      })
-      .join("");
-  var banner = key === "archive"
-    ? '<div class="callout csp-margin-bottom-16px" role="note"><b>Arquivo.</b> Estas telas saíram do menu principal em 2026-12-26 (modelo automático, sem avaliação humana; teto de IA R$ 0). O código e as rotas continuam existindo e o acesso é só por este endereço direto (#archive ou o hash antigo de cada tela). Nada aqui foi apagado.</div>'
-    : key === "whatsapp"
-      ? '<div class="callout csp-margin-bottom-16px" role="note"><b>WhatsApp recolhido:</b> ainda não há destino válido de WhatsApp. As telas continuam aqui para quando existir um destino; nada é enviado por elas agora.</div>'
-      : "";
-  return (
-    banner +
-    '<div class="group-tabs">' +
-    tabs +
-    '</div><div class="group-panel" id="group-panel">' +
-    window[active[3]]() +
-    "</div>"
-  );
+function emptyState(t,why){
+  return '<div class="empty empty-state"><b>'+esc(t)+'</b><p>'+esc(why||"Nada aqui ainda. Com a coleta desligada por decisão, vazio é o estado esperado.")+'</p></div>';
 }
-function switchGroup(key, id) {
-  var item = (GROUPS[key] || []).find(function (n) {
-    return n[0] === id;
-  });
-  if (!item) return;
-  selectedGroups[key]=id;
-  if(key==="offers")selectedGroups.offerCategory=offerCategoryForView(id);
-  history.replaceState(null,'','#'+id);
-  document.querySelectorAll(".group-tab").forEach(function (b) {
-    b.classList.toggle("on", b.textContent.trim().includes(item[1]));
-  });
-  document.getElementById("group-panel").innerHTML = window[item[3]]();
-  if(key==="settings"&&id==="integrations"){loadApiCredentials();loadMarketplaceStatus();}if(id==="templates")loadOfferBuilderSettings();if(id==="scheduler")loadPublicationSchedulerSettings();
+function pillFor(status){
+  var tone={APPROVED:"live",ACTIVE:"live",PUBLISHED:"live",READY:"warn",SCHEDULED:"warn",PENDING:"warn",PAUSED:"idle",DRAFT:"idle",FAILED:"err",REJECTED:"err",BLOCKED_SAFETY:"err"}[status]||"idle";
+  return '<span class="pill '+tone+'">'+esc(LABEL[status]||status||"—")+'</span>';
+}
+function confirmAction(msg){return confirm(msg);}
+function offersWorkspace(){
+  return stateStrip()+offers()+offerBuilderSettingsPanel();
+}
+function groupPage(key){
+  var fn=VIEW_RENDER[key];
+  var banner=key.indexOf("whatsapp")===0
+    ? '<div class="callout csp-margin-bottom-16px" role="note"><b>WhatsApp sem destino válido ainda:</b> as abas ficam operáveis para preparar destinos e conexões; nada é enviado enquanto não houver destino válido.</div>'
+    : "";
+  return banner+(fn&&window[fn]?window[fn]():"");
+}
+function switchGroup(key,id){show(id);}
+function afterRender(id){
+  if(id==="integrations"){loadApiCredentials();loadMarketplaceStatus();}
+  if(id==="templates"||id==="offers")loadOfferBuilderSettings();
+  if(id==="scheduler")loadPublicationSchedulerSettings();
+  if(id==="aiusage")loadAIUsage();
 }
 async function call(method, body, query) {
   var r = await fetch("/api/data" + (query || ""), {
@@ -324,7 +281,7 @@ function empty(t) {
   return (
     '<div class="empty"><b>' +
     t +
-    "</b><p>Use o botão acima para configurar.</p></div>"
+    "</b><p>Nada aqui ainda. Com a coleta desligada por decisão, vazio é o estado esperado.</p></div>"
   );
 }
 function thumb(o) {
@@ -1078,9 +1035,7 @@ function queues() {
               q.endTime +
               " · intervalo " +
               q.intervalMinutes +
-              ' min</div></div><span class="pill live">' +
-              LABEL[q.status] +
-              "</span></div>"
+              ' min</div></div>' + pillFor(q.status) + "</div>"
             );
           })
           .join("")
@@ -1167,23 +1122,29 @@ async function generateSelectedShopeeLinks() {
   }
 }
 function copyText(value) { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(String(value || '')).then(function () { toast('Link copiado.'); }).catch(function () { toast('Não foi possível copiar automaticamente.'); }); else toast('Copie o link exibido.'); }
+function filterOffers(input){
+  var q=String(input.value||"").toLowerCase(),n=0;
+  document.querySelectorAll("#offer-list .row").forEach(function(r){var show=!q||r.textContent.toLowerCase().includes(q);r.style.display=show?"":"none";if(show)n++;});
+  var c=document.getElementById("offer-count");if(c)c.textContent=n+" ofertas visíveis no filtro.";
+}
 function offers() {
   return (
     section(
-      "Central de ofertas",
+      "Ofertas e cupons",
       "Produtos encontrados, aprovados e publicados.",
       "+ Nova oferta",
       "openOffer()",
     ) +
     '<div class="card csp-margin-bottom-12px"><div class="row"><div class="grow"><b>Gerar links em lote — Shopee</b><p class="muted">Selecione ofertas Shopee sem link afiliado. A API oficial processa até 20 por lote; os resultados ficam para conferência e cópia, sem publicar.</p></div><button class="btn dark" type="button" data-action="generateSelectedShopeeLinks()">Gerar links selecionados</button></div><div id="batch-link-results" class="list csp-margin-top-12px"></div></div>' +
-    '<div class="list">' +
+    '<div class="card csp-margin-bottom-12px"><label for="offer-search">Buscar no catálogo</label><input id="offer-search" class="input" type="search" placeholder="Título, loja ou status" data-input="filterOffers(this)"><p class="muted" id="offer-count">'+D.offers.length+' ofertas no catálogo · seleção automática por ranking, preço oficial ≤24h, expiração 48h sem revalidação.</p></div>' +
+    '<div class="list" id="offer-list">' +
     (D.offers.length
       ? D.offers.map(offerRow).join("")
       : empty("Nenhuma oferta")) +
     "</div>" +
     section(
-      "Modelos de mensagens",
-      "Formatos prontos inspirados nos exemplos enviados. Preços, descontos e cupons só aparecem quando informados.",
+      "Exemplos de mensagem (não são ofertas)",
+      "Formatos de exemplo para copiar. Não são ofertas reais nem entram na fila. Preços, descontos e cupons só aparecem quando informados.",
     ) +
     '<div class="grid three">' +
     messageExample(
@@ -1221,9 +1182,9 @@ function groups(platform) {
         : "Grupos e canais por categoria",
       "Somente destinos ativos e com ID oficial entram nas filas.",
       "+ Novo destino",
-      "openGroup()",
+      "openGroup(null,'"+(platform||"WHATSAPP")+"')",
     ) +
-    (rows.length ? "" : '<div class="empty"><b>Nenhum destino ' + (platform === "TELEGRAM" ? "do Telegram" : platform === "WHATSAPP" ? "do WhatsApp" : "") + ' cadastrado</b><p>Use o botão acima para configurar.</p></div>') +
+    (rows.length ? "" : '<div class="empty"><b>Nenhum destino ' + (platform === "TELEGRAM" ? "do Telegram" : platform === "WHATSAPP" ? "do WhatsApp" : "") + ' cadastrado</b><p>Nada cadastrado ainda nesta aba.</p></div>') +
     '<div class=\"tablewrap\"><table class=\"table\"><thead><tr><th>Grupo/canal</th><th>Plataforma</th><th>Categoria</th><th>Membros</th><th>Status</th><th>Ação</th></tr></thead><tbody>' +
     rows
       .map(function (g) {
@@ -1951,6 +1912,7 @@ function curatorView() {
     '<div class="card csp-margin-top-14px"><h3>Análise visual do anúncio</h3><p class="muted">O Gemini compara a imagem original com o título cadastrado. Não altera a oferta.</p>'+select("Oferta para analisar imagem","visionOffer",'<option value="">Selecione uma oferta</option>'+D.offers.filter(function(x){return x.imageUrl;}).map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.title)+'</option>';}).join(""))+'<button class="btn secondary" type="button" data-action="reviewOfferImage(document.querySelector(\'[name=visionOffer]\').value)">Analisar imagem</button></div><div id="curatorAiResult" class="csp-margin-top-14px" aria-live="polite"></div>';
 }
 async function runCurator() {
+  if(!confirmAction("Executar o Curador com IA agora? Pode consumir cota de IA."))return;
   var box = document.getElementById("curatorResult");
   if (!box) return;
   box.innerHTML = '<div class="callout">Analisando ofertas aprovadas e verificando regras...</div>';
@@ -2062,9 +2024,7 @@ function growth() {
               (x.discountType === "PERCENT" ? " · " + esc(x.discountValue) + "% de desconto" : x.discountType === "FIXED" ? " · R$ " + (Number(x.discountValue || 0) / 100).toFixed(2).replace(".", ",") + " de desconto" : "") +
               (Number(x.minPurchaseCents || 0) > 0 ? " · mínimo R$ " + (Number(x.minPurchaseCents) / 100).toFixed(2).replace(".", ",") : "") +
               (Number(x.maxDiscountCents || 0) > 0 ? " · limite R$ " + (Number(x.maxDiscountCents) / 100).toFixed(2).replace(".", ",") : "") +
-              '</div></div><span class="pill live">' +
-              esc(x.status) +
-              "</span></div>"
+              '</div></div>' + pillFor(x.status) + "</div>"
             );
           })
           .join("")
@@ -2351,8 +2311,8 @@ function compliancePanel() {
     '<div class="metrics">' +
     metric(
       "Conformidade",
-      (s.complianceRate == null ? 100 : s.complianceRate) + "%",
-      "tentativas permitidas",
+      s.complianceRate == null ? "Sem tentativas" : s.complianceRate + "%",
+      s.complianceRate == null ? "nenhuma tentativa no período — não é 100%" : "tentativas permitidas",
     ) +
     metric("Tentativas", s.attempts || 0, "mensagens individuais avaliadas") +
     metric("Bloqueadas", s.blocked || 0, "impedidas antes do envio") +
@@ -2728,31 +2688,13 @@ async function loadAIUsage(){
 function render() {
   nav();
   var globalOfferAction=document.getElementById("global-create-offer");
-  if(globalOfferAction)globalOfferAction.hidden=current==="offers"&&selectedGroups.offers==="offers";
-  var f = {
-    dashboard: dashboard,
-    radar: function () { return groupPage("radar"); },
-    offers: function(){return groupPage("offers");},
-    publishing: function () { return groupPage("publishing"); },
-    telegram: function () { return groupPage("telegram"); },
-    whatsapp: function () { return groupPage("whatsapp"); },
-    site: siteView,
-    app: appView,
-    reports: reports,
-    aiusage: aiUsageView,
-    settings: function () { return groupPage("settings"); },
-    // Arquivo oculto (fora do menu): só por hash direto.
-    archive: function () { return groupPage("archive"); },
-    templates: messageTemplatesView,
-    quick: quick,
-    monitoring: monitoring,
-  };
+  if(globalOfferAction)globalOfferAction.hidden=current==="offers";
+  var fn=VIEW_RENDER[current]||"dashboard";
+  var head=(current==="dashboard"||current==="queues"||current==="offers"||current==="reports")?stateStrip():"";
   document.getElementById("content").innerHTML =
-    '<section class="view on">' + f[current]() + "</section>";
+    '<section class="view on">' + head + (window[fn]?window[fn]():"") + "</section>";
   loadMarketplaceStatus();
-  if(current==='templates'||current==='publishing'&&selectedGroups.publishing==='templates')loadOfferBuilderSettings();
-  if(current==='publishing'&&selectedGroups.publishing==='scheduler')loadPublicationSchedulerSettings();
-  if(current==='aiusage'||(current==='settings'&&selectedGroups.settings==='aiusage'))loadAIUsage();
+  afterRender(current);
 }
 function catOpts() {
   return D.categories
@@ -2793,6 +2735,7 @@ function studioData() {
   };
 }
 async function runSocialAgent() {
+  if(!confirmAction("Gerar estratégia com IA agora? Pode consumir cota de IA."))return;
   var box = document.getElementById("agentResult");
   box.classList.remove("csp-hidden");
   box.textContent = "Radar Social está preparando a estratégia...";
@@ -2818,6 +2761,7 @@ async function runSocialAgent() {
   }
 }
 async function saveSocialSettings() {
+  if(!confirmAction("Salvar e ativar o Agente Radar Social? Ele passa a gerar/publicar no ritmo configurado."))return;
   try {
     var channel = document.querySelector('[name="socialChannels"]').value,
       channels = channel === "BOTH" ? ["INSTAGRAM", "FACEBOOK"] : [channel];
@@ -2845,6 +2789,7 @@ async function saveSocialSettings() {
   }
 }
 async function generateSocialQueue() {
+  if(!confirmAction("Gerar posts e legendas com IA agora? Pode consumir cota de IA."))return;
   try {
     var b = await socialCall("POST", { action: "GENERATE", limit: 6, offerId:document.querySelector('[name="socialOffer"]').value, imageJobId:document.querySelector('[name="socialImageJob"]').value });
     show("socialagent");
@@ -2858,6 +2803,7 @@ async function generateSocialQueue() {
   }
 }
 async function runSocialQueue() {
+  if(!confirmAction("Executar a fila social agora? Posts aprovados podem ser publicados nas redes conectadas."))return;
   try {
     var b = await socialCall("POST", { action: "RUN" });
     show("socialagent");
@@ -2914,6 +2860,7 @@ async function removeSocialPost(id) {
   }
 }
 async function generateStudioText() {
+  if(!confirmAction("Gerar texto com IA agora? Pode consumir cota de IA."))return;
   var box = document.getElementById("studioResult");
   box.classList.remove("csp-hidden");
   box.textContent = "A IA está criando e validando o conteúdo...";
@@ -2934,6 +2881,7 @@ async function generateStudioText() {
   }
 }
 async function generateStudioImage() {
+  if(!confirmAction("Gerar imagem com IA agora? Pode consumir cota de IA."))return;
   var x = studioData(),
     box = document.getElementById("studioResult");
   if (!x.title) return toast("Informe o produto ou tema.");
@@ -2972,6 +2920,7 @@ async function generateStudioImage() {
   }
 }
 async function generateStudioVideo() {
+  if(!confirmAction("Gerar vídeo com IA agora? Pode consumir cota de IA."))return;
   var x = studioData(),
     box = document.getElementById("studioResult");
   if (!x.title) return toast("Informe o produto ou tema.");
@@ -3572,6 +3521,7 @@ async function previewMessage() {
   }
 }
 async function generateAI() {
+  if(!confirmAction("Gerar com IA agora? Pode consumir cota de IA."))return;
   var f = document.getElementById("form"),
     x = offerMessageData();
   if (!x.title || !x.currentPrice || !x.affiliateUrl)
@@ -3822,7 +3772,7 @@ function openStorefront() {
       select(
         "Publicação",
         "published",
-        '<option value="true">Publicada</option><option value="">Privada</option>',
+        '<option value="true" '+(s.published?'selected':'')+'>Publicada</option><option value="" '+(!s.published?'selected':'')+'>Privada</option>',
       ),
     async function (e) {
       e.preventDefault();
@@ -3846,13 +3796,14 @@ function whatsappConnectionsMarkup() {
   return '<div class="callout"><b>'+connections.length+' de 5 números</b> · '+(rotation.enabled?'Revezamento automático ativo':'Seleção por prioridade')+'<p>Cada publicação é assumida por um único número. Números pausados, desconectados ou em intervalo aguardam sua vez.</p><button class="btn secondary" data-action="toggleWhatsappRotation('+(rotation.enabled?'false':'true')+')">'+(rotation.enabled?'Usar prioridade':'Ativar revezamento')+'</button> <button class="btn secondary" data-action="openWhatsappPairing()">Parear conector</button></div>'+cards+(connections.length<5?'<button class="btn csp-margin-top-12px"  data-action="openConnection()">+ Adicionar número ('+connections.length+'/5)</button>':'<p class="muted">Limite de cinco números atingido.</p>');
 }
 async function toggleWhatsapp(id,status) {
-  try {await suiteCall('PUT',{entity:'connection',id:id,status:status});show('account');toast('Estado do número atualizado');}catch(e){toast(e.message);}
+  try {await suiteCall('PUT',{entity:'connection',id:id,status:status});show('whatsapp-connections');toast('Estado do número atualizado');}catch(e){toast(e.message);}
 }
 async function archiveWhatsapp(id) {
-  try {await suiteCall('DELETE',null,'?entity=connection&id='+encodeURIComponent(id));show('account');toast('Número removido do revezamento');}catch(e){toast(e.message);}
+  if(!confirmAction("Remover este número do revezamento do WhatsApp?"))return;
+  try {await suiteCall('DELETE',null,'?entity=connection&id='+encodeURIComponent(id));show('whatsapp-connections');toast('Número removido do revezamento');}catch(e){toast(e.message);}
 }
 async function toggleWhatsappRotation(enabled) {
-  try {await suiteCall('PUT',{entity:'whatsappRotation',enabled:enabled});show('account');toast(enabled?'Revezamento automático ativo':'Seleção por prioridade ativa');}catch(e){toast(e.message);}
+  try {await suiteCall('PUT',{entity:'whatsappRotation',enabled:enabled});show('whatsapp-connections');toast(enabled?'Revezamento automático ativo':'Seleção por prioridade ativa');}catch(e){toast(e.message);}
 }
 function openConnection(id) {
   var current=(D.suite.connections||[]).find(function(x){return x.id===id;})||{};
@@ -3863,7 +3814,7 @@ function openConnection(id) {
     select('Provedor','provider',['N8N','EVOLUTION','OFFICIAL_API'].map(function(x){return '<option value="'+x+'" '+(current.provider===x?'selected':'')+'>'+({N8N:'n8n / conector próprio',EVOLUTION:'Evolution API',OFFICIAL_API:'WhatsApp Business (verificar suporte ao grupo)'})[x]+'</option>';}).join(''))+
     field('Identificação no conector','externalId','text','required value="'+esc(current.externalId||'')+'" placeholder="Nome da instância ou ID fornecido pelo provedor"')+
     '<div class="formgrid">'+field('Prioridade quando o revezamento estiver desligado','priority','number','min="1" max="9999" value="'+(current.priority||100)+'"')+field('Intervalo mínimo por número (segundos)','intervalSeconds','number','min="30" max="3600" value="'+(current.intervalSeconds||60)+'"')+'</div><div id="connectionError" role="alert" tabindex="-1" hidden></div>',
-    async function(e){e.preventDefault();try{var body=Object.assign({entity:'connection'},Object.fromEntries(new FormData(e.target)));if(id){body.id=id;body.action='EDIT';}await suiteCall(id?'PUT':'POST',body);closeModal();show('account');toast(id?'Conexão atualizada':'Número cadastrado; confirme no conector e ative.');}catch(error){var notice=document.getElementById('connectionError');notice.hidden=false;notice.textContent=error.message;notice.focus();}});
+    async function(e){e.preventDefault();try{var body=Object.assign({entity:'connection'},Object.fromEntries(new FormData(e.target)));if(id){body.id=id;body.action='EDIT';}await suiteCall(id?'PUT':'POST',body);closeModal();show('whatsapp-connections');toast(id?'Conexão atualizada':'Número cadastrado; confirme no conector e ative.');}catch(error){var notice=document.getElementById('connectionError');notice.hidden=false;notice.textContent=error.message;notice.focus();}});
 }
 function openTelegramConnection() {
   openModal(
@@ -3905,6 +3856,7 @@ function openTelegramConnection() {
   );
 }
 async function toggleTelegram(id, value) {
+  if(value==="PAUSED"&&!confirmAction("Pausar este bot do Telegram? Canais atendidos por ele param de receber publicações."))return;
   try {
     await suiteCall("PUT", {
       entity: "telegramConnection",
@@ -3917,6 +3869,7 @@ async function toggleTelegram(id, value) {
   }
 }
 async function testTelegram(groupId) {
+  if(!confirmAction("Enviar uma mensagem de teste real agora para este canal do Telegram?"))return;
   try {
     var r = await fetch("/api/telegram/test", {
         method: "POST",
@@ -3930,7 +3883,7 @@ async function testTelegram(groupId) {
     toast(e.message);
   }
 }
-function openGroup(id) {
+function openGroup(id, platform) {
   var g = id ? grp(id) : null,
     categoryOptions = D.categories
       .map(function (c) {
@@ -3949,13 +3902,13 @@ function openGroup(id) {
       .join("") + '<option value="__new__">＋ Criar nova categoria…</option>',
     platformOptions =
       '<option value=\"WHATSAPP\" ' +
-      (g && g.platform === "WHATSAPP" ? "selected" : "") +
+      ((g?g.platform:platform) === "WHATSAPP" ? "selected" : "") +
       '>WhatsApp</option><option value=\"TELEGRAM\" ' +
-      (g && g.platform === "TELEGRAM" ? "selected" : "") +
+      ((g?g.platform:platform) === "TELEGRAM" ? "selected" : "") +
       ">Telegram</option>",
     destinationTypeOptions = '<option value="GROUP" '+(!g||!g.destinationType||g.destinationType==="GROUP"?"selected":"")+">👥 Grupo</option><option value=\"CHANNEL\" "+(g&&g.destinationType==="CHANNEL"?"selected":"")+">📢 Canal</option><option value=\"COMMUNITY\" "+(g&&g.destinationType==="COMMUNITY"?"selected":"")+">🏘️ Comunidade</option>";
   openModal(
-    g ? "Configurar destino" : "Novo destino WhatsApp",
+    g ? "Configurar destino" : platform==="TELEGRAM" ? "Novo destino Telegram" : "Novo destino WhatsApp",
     "Grupos exigem ID e verificação do conector. Canais e comunidades ficam pausados até haver suporte real confirmado pelo conector.",
     field(
       "Nome",
@@ -4304,7 +4257,7 @@ function nav(){
   document.getElementById('nav').innerHTML=NAV.map(function(n){
     var heading=n[3]!==lastGroup?'<h2 class="nav-heading">'+n[3]+'</h2>':'';
     lastGroup=n[3];
-    return heading+'<button '+(current===n[0]?'aria-current="page" ':'')+'class="'+(current===n[0]?'on':'')+'" data-action="show(\''+n[0]+'\')"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+navPaths[n[0]]+'"/></svg></span>'+n[1]+'</button>';
+    return heading+'<button '+(current===n[0]?'aria-current="page" ':'')+'class="'+(current===n[0]?'on':'')+'" data-action="show(\''+n[0]+'\')"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+(navPaths[n[0]]||navPaths.dashboard)+'"/></svg></span>'+n[1]+'</button>';
   }).join('');
 }
 function syncDrawer(){
@@ -4322,20 +4275,15 @@ function menu(open){
   if(!open&&drawerReturnFocus?.isConnected){drawerReturnFocus.focus();drawerReturnFocus=null;}
 }
 function show(view){
-  // Hashes antigos continuam funcionando: nada de rota quebrada.
-  var aliases={content:'studio',channels:'telegram',groups:'telegram-groups'};
+  var aliases={channels:'telegram-groups',groups:'telegram-groups',radar:'monitoring',publishing:'queues',telegram:'telegram-groups',whatsapp:'whatsapp-groups',settings:'integrations',archive:'clone'};
   if(aliases[view])view=aliases[view];
-  var parent=Object.keys(GROUPS).find(function(key){return key!==view&&GROUPS[key].some(function(item){return item[0]===view;});});
-  var target=parent||view;
-  // "archive" é propositalmente fora do NAV (menu principal), mas acessível
-  // por hash direto; qualquer outro alvo desconhecido volta à Central.
-  if(target!=='archive'&&!NAV.some(function(n){return n[0]===target;}))target='dashboard';
-  if(parent){selectedGroups[parent]=view;if(parent==="offers")selectedGroups.offerCategory=offerCategoryForView(view);}else if(GROUPS[target]){selectedGroups[target]=GROUPS[target][0][0];if(target==="offers")selectedGroups.offerCategory="catalog";}
-  current=target;menu(false);nav();
+  if(!VIEW_RENDER[view])view='dashboard';
+  current=view;menu(false);nav();
   var navItem=NAV.find(function(n){return n[0]===current;});
-  document.getElementById('title').textContent=navItem?navItem[1]:'Arquivo';
-  render();history.replaceState(null,'','#'+(parent?view:current));
+  document.getElementById('title').textContent=navItem?navItem[1]:'Central';
+  render();history.replaceState(null,'','#'+current);
 }
+window.addEventListener('hashchange',function(){var h=decodeURIComponent(location.hash.slice(1));if(h&&h!=='content'&&h!==current)show(h);});
 async function readJSON(path){
   var response=await fetch(path,{signal:AbortSignal.timeout(20000)}),value=await response.json();
   if(!response.ok)throw Error(value.error||'Não foi possível carregar '+path);
@@ -4983,7 +4931,7 @@ async function openMagaluTools(){
 }
 
 function publicationSchedulerView(){
-  return '<section class="card"><div class="sectionhead"><div><h3>Escalonador automático de marketplaces</h3><p>Controle o rodízio de publicação no Telegram. Novas origens são detectadas quando uma integração validada ou uma oferta importada passa a existir.</p></div><span class="pill live">Configuração central</span></div>'+
+  return '<section class="card"><div class="sectionhead"><div><h3>Escalonador automático de marketplaces</h3><p>Controle o rodízio de publicação no Telegram. Novas origens são detectadas quando uma integração validada ou uma oferta importada passa a existir.</p></div><span class="pill idle">Configuração central · coleta desligada</span></div>'+
     '<label class="checkline"><input type="checkbox" id="ps-enabled" checked> Ativar escalonador automático</label>'+
     '<div class="formgrid csp-margin-top-12px"><div class="field"><label for="ps-interval">Intervalo padrão entre turnos (minutos)</label><input class="input" id="ps-interval" type="number" min="1" max="1440" value="10"></div><div class="field"><label for="ps-batch">Máximo de ofertas por turno</label><input class="input" id="ps-batch" type="number" min="1" max="100" value="20"></div></div>'+
     '<div class="callout csp-margin-top-12px">O intervalo é contado entre os turnos de publicação. Se uma origem estiver sem ofertas elegíveis, o escalonador pula para a próxima imediatamente. Coleta e revisão continuam independentes.</div>'+
@@ -5325,6 +5273,11 @@ function parseActionArgs(source,element){
 document.addEventListener('submit',function(event){
   // CSP bloqueia onsubmit inline; o salvamento é por botão data-action.
   if(event.target&&event.target.id==='message-template-form')event.preventDefault();
+});
+document.addEventListener('input',function(event){
+  var el=event.target.closest('[data-input]');if(!el)return;
+  var m=(el.getAttribute('data-input')||'').match(/^([A-Za-z_$][\w$]*)\(this\)$/);if(!m)return;
+  var fn=window[m[1]];if(typeof fn==='function')fn.call(window,el);
 });
 document.addEventListener('change',function(event){
   var el=event.target.closest('[data-change]');if(!el)return;
