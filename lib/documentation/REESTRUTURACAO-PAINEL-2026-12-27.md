@@ -74,3 +74,30 @@ sincronizar os dois lados".
 - Arquivos: `public/radar.js`, `public/radar-panel-v6.css`,
   `pages/index.js` (cache-bust), `tests/menu-destinos-site-app.test.mjs`.
 - Coleta/publicação seguem desligadas; nada enviado.
+
+## Correção mobile sistêmica (2026-12-27, print do Emerson)
+- Motivo: no celular, o card "Gerar links em lote — Shopee" espremia o
+  texto em 54px ao lado do botão; Emerson: "Não só esse tem um monte
+  assim". Causa: regra antiga `.row{grid-template-columns:54px 1fr}` em
+  <=600px, pensada para miniatura+texto; sem miniatura, texto caía na
+  coluna estreita e `.grow b` cortava o título com ellipsis.
+- Auditoria medida em viewport 390px nas 25 abas (antes): Ofertas
+  (título cortado, texto em 54px/383px de altura), Integrações (texto
+  em 37px, títulos cortados), Escalonador (título em 25px), tabelas de
+  760px (Telegram, WhatsApp, Tráfego, Segurança), gráfico de 30 dias
+  estourando (Relatórios).
+- Correção na fundação `public/radar-panel-v6.css` (<=640px), sem
+  remendo por tela: `.row`/`.integration` flexíveis com quebra,
+  `.grow` com base mínima de 220px, botão/ações em largura total,
+  título sem ellipsis, cabeçalho de seção empilhado, tabela com
+  min-width 560px + sombra de rolagem, gráfico rolável contido, selo
+  longo quebra linha. `pages/index.js`: versão do CSS
+  `20261227-mobile-sistemico-v7`.
+- Apoio do Gemini (API custom.gemini, camada gratuita,
+  gemini-3.5-flash-lite): revisão dos padrões de correção; seletores
+  genéricos e breakpoint de 430px foram adaptados/validados no código.
+- Verificação visual local (Chromium headless, servidor standalone com
+  banco em memória): 25 abas em 360/390/430px sem overflow, texto
+  espremido ou título cortado; linhas com dados simulados (oferta com
+  miniatura/ações, fila, recorrência, backup, integração) idem.
+- Nenhuma função removida; coleta/publicação seguem desligadas.

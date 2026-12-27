@@ -22,7 +22,7 @@ export default function(req,res){applyPageSecurityHeaders(res);res.setHeader('Co
     <link rel="stylesheet" href="/radar.css?v=20261016-v6" />
     <link rel="stylesheet" href="/radar-theme-v5.css?v=20261019-offers-workspace-v1" />
     <link rel="stylesheet" href="/ai-usage.css?v=20261029-v1" />
-    <link rel="stylesheet" href="/radar-panel-v6.css?v=20261227-sessao-responsivo-v2" />
+    <link rel="stylesheet" href="/radar-panel-v6.css?v=20261227-mobile-sistemico-v7" />
   </head>
   <body><a class="skip-link" href="#content">Ir para o conteúdo</a>
     <div class="app">

@@ -73,3 +73,40 @@ img,svg,video{max-width:100%;height:auto}
   .side{position:sticky;top:0;height:100dvh}
   .menu{display:none!important}
 }
+
+/* Mobile sistêmico 2026-12-27 (print do Emerson + auditoria 390px nas
+   25 abas; apoio de revisão do Gemini, adaptado): a regra antiga
+   .row{grid-template-columns:54px 1fr} em <=600px foi pensada para
+   miniatura+texto; sem miniatura, texto caía em 54px e o botão
+   esmagava o card. Correção na fundação: linha flexível que empilha
+   título/texto e joga botão/ações para largura total no celular. */
+@media(max-width:640px){
+  .grid>*,.card,.row,.integration,.sectionhead{min-width:0}
+  .row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px}
+  .row>.grow,.integration>.grow{flex:1 1 220px;min-width:min(220px,100%)}
+  .row>.thumb,.row>.intlogo,.integration>.intlogo,.row>label{flex:none}
+  .row>.btn,.integration>.btn{flex:1 0 100%;width:100%;justify-content:center}
+  .row>.actions{flex:1 0 100%;width:100%}
+  .row>.actions .btn{flex:1 1 140px}
+  .row>.pill,.integration>.pill{flex:0 1 auto;max-width:100%}
+  .grow b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+  .integration{flex-wrap:wrap;align-items:flex-start}
+  .integration .field{flex:1 1 100%}
+  .sectionhead{flex-wrap:nowrap;flex-direction:column;align-items:stretch}
+  .sectionhead>div{flex:1 1 220px;min-width:min(220px,100%)}
+  .sectionhead>.btn{flex:1 0 100%;width:100%;justify-content:center}
+  .actions{flex-wrap:wrap}
+  .actions .btn{flex:1 1 150px;justify-content:center}
+  .tablewrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;
+    background:linear-gradient(90deg,#fff 30%,rgba(255,255,255,0)) left/24px 100% no-repeat local,
+    linear-gradient(270deg,#fff 30%,rgba(255,255,255,0)) right/24px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%,rgba(15,23,42,.18),rgba(15,23,42,0)) left/12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%,rgba(15,23,42,.18),rgba(15,23,42,0)) right/12px 100% no-repeat scroll}
+  .table{min-width:560px}
+  .table th,.table td{padding:9px 10px;font-size:12.5px}
+  .csp-chart-bars{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .csp-chart-bar-label{min-width:14px}
+  .input,select.input,textarea.input{width:100%;min-width:0}
+  .metric b{overflow-wrap:anywhere}
+  .pill{max-width:100%;height:auto;min-height:20px;white-space:normal;text-align:center;line-height:1.25;padding-top:3px;padding-bottom:3px}
+}
