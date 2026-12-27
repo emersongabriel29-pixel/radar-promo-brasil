@@ -1,6 +1,7 @@
 import { db } from 'lib/radar-db.js';
 import { expireStaleOffers } from 'lib/offer-expiry.js';
 import { runQueueWatchdog } from 'lib/queue-health.js';
+import { runDiscoveryRetention } from 'lib/discovery-retention.js';
 
 // Regra das 48 horas (Emerson, 2026-12-25): oferta ativa sem revalidação
 // de preço oficial (OFFICIAL_API) há mais de 48h sai do catálogo/fila por
@@ -20,5 +21,11 @@ export default async function handler(req, res) {
   let queueWatchdog = null;
   try { queueWatchdog = await runQueueWatchdog(db); }
   catch (error) { console.error('[queue-watchdog] hourly check failed', String(error?.code || error?.name || 'ERROR').slice(0, 60)); }
-  return res.json({ ok: true, rule: '48h-sem-preco-oficial', ...result, queueWatchdog });
+  // Retenção de descoberta 48h (Emerson, 2026-12-26) no mesmo cron
+  // horário: snapshots e itens sem oferta vinculada vencidos saem em
+  // lote limitado; histórico de preços/ofertas/publicações intactos.
+  let discoveryRetention = null;
+  try { discoveryRetention = await runDiscoveryRetention(); }
+  catch (error) { console.error('[discovery-retention] hourly check failed', String(error?.code || error?.name || 'ERROR').slice(0, 60)); }
+  return res.json({ ok: true, rule: '48h-sem-preco-oficial', ...result, queueWatchdog, discoveryRetention });
 }

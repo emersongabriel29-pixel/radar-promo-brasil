@@ -57,7 +57,7 @@ test('backup v3 em partes passa de 10 mil linhas/tabela, retoma do checkpoint e 
   await assert.rejects(()=>verifyBackup({manifest,parts:other}),/tamper|manifesto|outra conta/);
 });
 
-test('quota mede tabelas/bytes e alerta antes do teto; retenção é só preview',async()=>{
+test('quota mede tabelas/bytes e alerta antes do teto; preview mede a regra 48h',async()=>{
   assert.equal(quotaStatus({tables:68,tableLimit:50,bytes:100,storageLimitBytes:0}).status,'CRITICAL');
   assert.equal(quotaStatus({tables:40,tableLimit:50,bytes:80,storageLimitBytes:100}).status,'WARNING');
   assert.equal(quotaStatus({tables:10,tableLimit:50,bytes:10,storageLimitBytes:100}).status,'OK');
@@ -69,8 +69,8 @@ test('quota mede tabelas/bytes e alerta antes do teto; retenção é só preview
   assert.equal(quota.tableLimit,50);
   assert.ok(quota.alerts.some(a=>a.code==='TABLE_LIMIT_EXCEEDED'));
   const preview=await retentionPreview({accountId:account.id});
-  assert.equal(preview.mode,'PREVIEW_ONLY');
-  assert.equal(preview.policy.discoverySnapshotsDays,RETENTION_POLICY.discoverySnapshotsDays);
+  assert.equal(preview.mode,'ACTIVE_48H');
+  assert.equal(preview.policy.discoverySnapshotsHours,48);
   assert.equal(preview.candidates.discoverySnapshots,100);
   assert.equal(preview.candidates.discoveryItems,5);
   // Preview não apaga nada.

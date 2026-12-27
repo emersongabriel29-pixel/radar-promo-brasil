@@ -116,3 +116,13 @@ Novo `lib/data-limits.js` (somente leitura; nenhum DELETE):
    retenção a partir do preview — só depois do backup pronto.
 
 Rollback: reverter o commit local; nenhum dado de produção foi alterado.
+
+## Retenção de descoberta 48h — decisão permanente (2026-12-26)
+Emerson aprovou: snapshots de descoberta e itens de descoberta sem oferta
+vinculada com mais de 48 horas saem automaticamente
+(`lib/discovery-retention.js`, lote 20 mil/execução, no cron horário
+`/api/jobs/offer-expiry-48h`). Itens vinculados a oferta ficam; histórico
+de preços (`offer_price_history`), ofertas e publicações intactos.
+Webhooks guardam 60 dias. Corte inicial executado sobre a descoberta
+parada desde 03/12/2026, reversível pela cópia externa completa de
+2026-12-26. Backup diário externo local + cópia semanal no Google Drive.
