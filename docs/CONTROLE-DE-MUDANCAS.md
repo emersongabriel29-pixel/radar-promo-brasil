@@ -214,3 +214,7 @@ Autorização de Emerson: "Executa as fases 2 a 5". Novos: `workers/ec2-worker.m
 ## 27/12/2026 — Limpeza de storage (fatia 1) + mídia 48h + backup interno desligado
 
 Autorização de Emerson: apagar fatia 1 do Hatchable e mídia de oferta exclui em 48h sem revalidação. Novos: `lib/media-retention.js`, `api/admin/media-retention-preview.js`, `tests/media-retention-48h.test.mjs`, doc + espelho. Alterados: `api/backups.js` (DELETE escopado), `lib/backups.js` (deleteInternalBackup; job nunca inicia backup novo), `api/jobs/backup-daily.js`, `api/jobs/offer-expiry-48h.js` (mídia preview na rotina), `hatchable.toml` (cron backup-daily removido; config radar_media_retention_apply=false). Mídia só apaga após preview aprovado. Coleta/publicação desligadas, gasto R$ 0. Rollback: reverter commit nos dois ambientes.
+
+## 27/12/2026 — Corte de mídia expirada aprovado + retenção ativa
+
+Autorização de Emerson: "Apaga a mídia expirada de 496 MB". Preview ao vivo idêntico ao aprovado (2.073 objetos, 520.503.766 bytes). Alterado: `hatchable.toml` (`radar_media_retention_apply` default `true`), doc de limpeza + espelho. Rotina horária segue ativa para mídia futura (regra permanente 48h também para mídia); mídia de oferta ativa/fresca e painel preservados; coleta/publicação desligadas. Rollback da rotina: config `false` no Configure ou reverter default nos dois ambientes.

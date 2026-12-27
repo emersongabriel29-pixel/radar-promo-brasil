@@ -426,8 +426,8 @@ description = "Máximo de ofertas Shopee processadas/importadas por rodada de co
 [[config]]
 name = "radar_media_retention_apply"
 required = false
-default = "false"
-description = "Retenção de mídia 48h: false = só preview de magnitude na rotina; true apaga mídia de oferta expirada/sem revalidação. Ligar só após Emerson aprovar o preview."
+default = "true"
+description = "Retenção de mídia 48h ATIVA (Emerson aprovou o corte de 2.073 objetos/~496 MiB em 2026-12-27 e a regra permanente): true apaga mídia de oferta expirada/sem revalidação na rotina horária; false volta a só preview."
 
 [[config]]
 name = "radar_db_table_limit"

@@ -20,3 +20,12 @@ Autorização de Emerson: apagar a fatia 1 do Hatchable (backups internos
 - Coleta/publicação seguem desligadas. Rollback: reverter commit nos dois
   ambientes; fatia 1 apagada tem cópia externa 2026-12-26 com restore
   verificado (364.821/364.821 linhas).
+- 2026-12-27 11:07: Emerson aprovou o corte ("Apaga a mídia expirada de
+  496 MB"). Preview ao vivo conferido idêntico ao aprovado (2.073
+  objetos, 520.503.766 bytes). `radar_media_retention_apply` default
+  vira `true`: corte executado e rotina horária segue ativa para mídia
+  futura pela regra permanente de 48h também para mídia. Mídia de oferta
+  ativa/fresca e arquivos do painel preservados; coleta/publicação
+  desligadas. Rollback da rotina: salvar a config como `false` no
+  Configure ou reverter o default nos dois ambientes (mídia apagada não
+  volta; ofertas expiradas redescobrem imagem na próxima coleta).
