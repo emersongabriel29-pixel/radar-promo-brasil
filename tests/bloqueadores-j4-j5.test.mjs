@@ -159,14 +159,13 @@ test('J4 offers-feed com token e handler legado seguem o mesmo contrato', () => 
 
 // ---------- J5: trava do manual de WhatsApp ----------
 
-test('J5 padrão é travado: ausente, true ou lixo fecham; só false explícito abre', () => {
+test('J5 trava dura: nenhum valor de configuração destrava (decisão de Emerson)', () => {
   assert.equal(WHATSAPP_MANUAL_LOCKED_CONFIG, 'radar_whatsapp_manual_locked');
   for (const value of [undefined, null, '', 'true', 'TRUE', '1', 'sim', 'unlocked', ' false ']) {
-    // ' false ' com espaços é o destravamento explícito tolerado; resto trava.
-    assert.equal(isWhatsappManualLocked(value), value !== ' false ', String(value));
+    assert.equal(isWhatsappManualLocked(value), true, String(value));
   }
-  assert.equal(isWhatsappManualLocked('false'), false);
-  assert.equal(isWhatsappManualLocked('FALSE'), false);
+  assert.equal(isWhatsappManualLocked('false'), true);
+  assert.equal(isWhatsappManualLocked('FALSE'), true);
   const toml = read('hatchable.toml');
   assert.match(toml, /name = "radar_whatsapp_manual_locked"[\s\S]{0,120}default = "true"/);
 });
@@ -181,14 +180,15 @@ test('J5 travado recusa manual WhatsApp mesmo com confirmação e conexão ok', 
   assert.equal(gate.status, 423);
 });
 
-test('J5 destravado ainda exige confirmação + conexão verificada 24h/canal pronto', () => {
+test('J5 mesmo com false/confirmação/conexão ok, manual WhatsApp é recusado', () => {
   const base = { platform: 'WHATSAPP', destinationType: 'GROUP', lockValue: 'false', confirmed: true, connectionVerified24h: true, channelReady: true };
-  assert.equal(evaluateWhatsappManualSend(base).allowed, true);
-  assert.equal(evaluateWhatsappManualSend({ ...base, confirmed: undefined }).code, 'WHATSAPP_MANUAL_CONFIRMATION_REQUIRED');
-  assert.equal(evaluateWhatsappManualSend({ ...base, confirmed: 'true' }).allowed, true);
-  assert.equal(evaluateWhatsappManualSend({ ...base, connectionVerified24h: false }).code, 'WHATSAPP_GROUP_CONNECTION_UNVERIFIED');
-  assert.equal(evaluateWhatsappManualSend({ ...base, destinationType: 'CHANNEL', channelReady: false }).code, 'WHATSAPP_CHANNEL_NOT_READY');
-  assert.equal(evaluateWhatsappManualSend({ ...base, destinationType: 'COMMUNITY' }).code, 'WHATSAPP_DESTINATION_WITHOUT_DELIVERER');
+  for (const variant of [base, { ...base, confirmed: undefined }, { ...base, connectionVerified24h: false },
+    { ...base, destinationType: 'CHANNEL' }, { ...base, destinationType: 'COMMUNITY' }]) {
+    const gate = evaluateWhatsappManualSend(variant);
+    assert.equal(gate.allowed, false);
+    assert.equal(gate.code, 'WHATSAPP_MANUAL_LOCKED');
+    assert.equal(gate.status, 423);
+  }
 });
 
 test('J5 Telegram manual não é afetado pela trava', () => {
@@ -206,5 +206,5 @@ test('J5 fiação: data.js trava+confirma+registra; recorrência trava; painel c
   assert.match(recurrences, /WHATSAPP_MANUAL_LOCKED/);
   const panel = read('public/radar.js');
   assert.match(panel, /confirmWhatsappManual = "true"/);
-  assert.match(panel, /radar_whatsapp_manual_locked/);
+  assert.match(panel, /travado por decisão do dono/);
 });

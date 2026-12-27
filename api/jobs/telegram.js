@@ -250,8 +250,8 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
 
   for (const [itemIndex,item] of rows.entries()) {
     if(Date.now()+20000>=deadline){result.deferred+=await deferUnsentPublications(db,accountId,rows.slice(itemIndex));break;}
-    // J6: rechecagem no disparo atrás de configuração (padrão 'off' =
-    // modelo atual, decisão de Emerson pendente). Em 'observe' registra
+    // J6: rechecagem no disparo em modo block por decisão de Emerson
+    // (2026-12-27). Em 'observe' (histórico) registrava
     // alerta e envia; em 'block' item com preço oficial >24h ou vencido
     // nas 48h não sai: volta a RETRY aguardando revalidação, sem gastar
     // tentativa. Só consulta quando o modo está ligado.

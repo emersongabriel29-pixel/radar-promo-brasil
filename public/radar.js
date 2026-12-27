@@ -4213,7 +4213,7 @@ function prepare(id) {
       // J5: manual de WhatsApp exige confirmação explícita (e a trava por
       // configuração no servidor, padrão travado). Cancelar não chama a API.
       if (destination && destination.platform === "WHATSAPP") {
-        if (!confirmAction("Enfileirar envio manual desta oferta para o WhatsApp \u201c" + destination.name + "\u201d? Se a trava radar_whatsapp_manual_locked estiver fechada, o servidor recusa e nada é enfileirado."))
+        if (!confirmAction("Enfileirar envio manual desta oferta para o WhatsApp \u201c" + destination.name + "\u201d? O envio manual de WhatsApp está travado por decisão do dono: o servidor recusa e nada é enfileirado."))
           return;
         form.confirmWhatsappManual = "true";
       }

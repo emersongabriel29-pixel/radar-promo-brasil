@@ -146,13 +146,15 @@ test('J6: filtro de leitura aplicado em seletor, feed, oportunidades e painel', 
   assert.match(data, /notExpired48hSql\('stale_offer'\)/);
 });
 
-test('J6: rechecagem no disparo — padrão off não muda o modelo; observe/block preparados', () => {
+test('J6: rechecagem no disparo em block fixo (decisão de Emerson); velho não entrega', () => {
   const stale = { offerId: 'x', offerStatus: 'APPROVED', lastOfficialVerifiedAt: hoursAgo(50), offerCreatedAt: hoursAgo(60) };
-  // Padrão (sem configuração ou inválida): comportamento atual, envia.
-  assert.deepEqual(parseDispatchRecheckConfig(undefined), { mode: 'off' });
-  assert.deepEqual(parseDispatchRecheckConfig('qualquer'), { mode: 'off' });
-  assert.equal(planDispatchRecheck(stale, {}, NOW).action, 'send');
-  assert.equal(planDispatchRecheck(stale, 'observe', NOW).action, 'send_observe');
+  // Block fixo: sem configuração, inválida, off ou observe — tudo bloqueia.
+  for (const raw of [undefined, 'qualquer', 'off', 'observe', 'block']) {
+    assert.deepEqual(parseDispatchRecheckConfig(raw), { mode: 'block' }, String(raw));
+  }
+  assert.equal(planDispatchRecheck(stale, {}, NOW).action, 'defer');
+  assert.equal(planDispatchRecheck(stale, 'observe', NOW).action, 'defer');
+  assert.equal(planDispatchRecheck(stale, 'off', NOW).action, 'defer');
   const blocked = planDispatchRecheck(stale, 'block', NOW);
   assert.equal(blocked.action, 'defer');
   assert.equal(blocked.reason, 'STALE_48H_WITHOUT_OFFICIAL_PRICE');
@@ -166,10 +168,13 @@ test('J6: rechecagem no disparo — padrão off não muda o modelo; observe/bloc
   // Nunca revalidada não conta como preço fresco, mesmo criada agora.
   assert.equal(planDispatchRecheck(
     { offerId: 'x', offerStatus: 'APPROVED', offerCreatedAt: hoursAgo(1) }, 'block', NOW).action, 'defer');
-  const job = read('api/jobs/telegram.js');
-  assert.match(job, /loadDispatchRecheckConfig\(\)/);
-  assert.match(job, /dispatchRecheck\.mode !== 'off'/);
-  assert.match(job, /DISPATCH_RECHECK_STALE/);
+  for (const path of ['api/jobs/telegram.js', 'api/jobs/whatsapp-channel.js']) {
+    const job = read(path);
+    assert.match(job, /planDispatchRecheck/, path);
+    assert.match(job, /DISPATCH_RECHECK_STALE/, path);
+  }
+  const toml = read('hatchable.toml');
+  assert.match(toml, /name = "radar_dispatch_recheck_stale"[\s\S]{0,120}default = "block"/);
 });
 
 test('J10: prontidão confirma presença sem expor segredo nem contato', () => {

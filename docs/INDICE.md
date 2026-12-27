@@ -8,6 +8,8 @@
 
 ## Documentos vigentes
 
+- [Decisão: trava dura WhatsApp manual + DISPATCHING block — 27/12/2026](./DECISAO-TRAVA-WHATSAPP-DISPATCHING-2026-12-27.md)
+
 - [Bloqueadores J4 (vazio honesto sob 429 no feed) e J5 (trava do manual de WhatsApp) — 27/12/2026](./BLOQUEADORES-J4-J5-2026-12-27.md)
 
 - [Bloqueadores J2 (cabeça travada/aging), J6 (48h na leitura/rechecagem no disparo) e J10 (prontidão, só leitura) — 27/12/2026](./BLOQUEADORES-J2-J6-J10-2026-12-27.md)

@@ -9,6 +9,7 @@ import { trackingUrl, applyTrackingToMessage } from 'lib/tracking-link.js';
 import { loadPilotConfig } from 'lib/pilot.js';
 import { pilotTurnLimit } from 'lib/pilot-core.js';
 import { WHATSAPP_CHANNEL_ENABLED_CONFIG } from 'lib/whatsapp-destination-core.js';
+import { loadDispatchRecheckConfig, planDispatchRecheck } from 'lib/offer-expiry.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -57,6 +58,24 @@ export default async function(req, res) {
   for (const item of rows) {
     const claim = await claimPublication(db, item.id, item.accountId);
     if (!claim) continue;
+    // DISPATCHING velho não entrega (decisão de Emerson, 2026-12-27):
+    // rechecagem block antes do envio, igual ao Telegram.
+    if (item.offerId) {
+      const fresh = (await db.query(`
+        SELECT o.status AS "offerStatus", o.created_at AS "offerCreatedAt",
+          (SELECT max(ph.verified_at) FROM offer_price_history ph
+            WHERE ph.account_id=o.account_id AND ph.offer_id=o.id
+              AND ph.source_type='OFFICIAL_API' AND ph.verified_at IS NOT NULL
+              AND ph.price=o.current_price
+              AND ph.original_price IS NOT DISTINCT FROM o.original_price) AS "lastOfficialVerifiedAt"
+        FROM offers o WHERE o.id=$1 AND o.account_id=$2`, [item.offerId, item.accountId])).rows[0];
+      const recheck = planDispatchRecheck({ offerId: item.offerId, ...fresh }, await loadDispatchRecheckConfig());
+      if (recheck.action === 'defer') {
+        await db.query("UPDATE publications SET status='RETRY',attempts=GREATEST(attempts-1,0),next_attempt_at=now()+interval '1 hour',dispatch_token=<redacted>,error_message=$3 WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=<redacted>",
+          [item.id, item.accountId, 'DISPATCH_RECHECK_STALE: ' + recheck.reason, claim.dispatchToken]);
+        continue;
+      }
+    }
     processed++;
     try {
       const originalLink = String(item.affiliateUrl || '').trim();

@@ -405,7 +405,13 @@ description = "Piloto: espaçamento mínimo em segundos entre mensagens do mesmo
 name = "radar_whatsapp_manual_locked"
 required = false
 default = "true"
-description = "Trava do envio manual de WhatsApp: true/ausente = manual recusado (423); false = destravado, ainda exigindo confirmação explícita, conexão verificada ≤24h e registro."
+description = "Trava dura do envio manual de WhatsApp por decisão do dono (2026-12-27): manual sempre recusado (423), configuração nenhuma destrava. Função visível; automático/Telegram intactos."
+
+[[config]]
+name = "radar_dispatch_recheck_stale"
+required = false
+default = "block"
+description = "Rechecagem DISPATCHING por decisão do dono (2026-12-27): block fixo, oferta velha/expirada/preço oficial fora de 24h não entrega e volta a RETRY. Configuração nenhuma volta para off/observe."
 
 [[config]]
 name = "radar_whatsapp_channel_enabled"
