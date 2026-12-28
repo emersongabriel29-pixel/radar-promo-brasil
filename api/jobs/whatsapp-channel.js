@@ -11,7 +11,7 @@ import { filterByDestinationDayCap, pilotTurnLimit } from 'lib/pilot-core.js';
 import { loadWhatsappChannelReady, loadWhatsappPilotContainment } from 'lib/whatsapp-containment.js';
 import { settleDispatchRecheck } from 'lib/offer-expiry.js';
 import { loadPolicyCounts, policyDayStartSql, policyTurnSlots, recordPolicyDecision } from 'lib/policy-gate.js';
-import { isMediaError, planMediaFailure, validateOfferMedia } from 'lib/media-policy.js';
+import { isMediaError, planMediaFailure, validateOfferMedia, validateTextFallbackFields } from 'lib/media-policy.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -99,12 +99,18 @@ export default async function(req, res) {
       continue;
     }
     const mediaCheck = validateOfferMedia({ contentType: item.contentType, imageUrl: item.imageUrl || item.offerImageUrl, imageStorageKey: item.imageStorageKey });
+    let mediaTextFallback = null;
     if (!mediaCheck.valid) {
+      const fields = validateTextFallbackFields({ title:item.offerTitle, currentPrice:item.currentPrice, affiliateUrl:item.affiliateUrl, couponUrl:item.couponUrl });
+      if (!fields.valid) {
       await db.query("UPDATE publications SET status='FAILED',error_message=$3,next_attempt_at=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",
-        [item.id, item.accountId, 'MEDIA_INVALID_TERMINAL: ' + mediaCheck.code, claim.dispatchToken]);
-      await recordPolicyDecision(db, item.accountId, { allowed:false, code:mediaCheck.code, entry:'whatsapp-channel', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
-      failed++;
-      continue;
+        [item.id, item.accountId, 'MEDIA_TEXT_FALLBACK_INVALID: ' + mediaCheck.code + '/' + fields.code, claim.dispatchToken]);
+        await recordPolicyDecision(db, item.accountId, { allowed:false, code:fields.code, entry:'whatsapp-channel', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
+        failed++;
+        continue;
+      }
+      mediaTextFallback = mediaCheck.code;
+      await recordPolicyDecision(db, item.accountId, { allowed:true, code:'MEDIA_TEXT_FALLBACK_' + mediaCheck.code, entry:'whatsapp-channel', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
     }
     processed++;
     try {
@@ -123,11 +129,19 @@ export default async function(req, res) {
         message += String.fromCharCode(10, 10) + '🎟️ Cupom: ' + String(item.couponCode).trim() + String.fromCharCode(10) + 'Resgate: ' + couponUrl;
       }
       let imageUrl='';
-      if(item.contentType!=='MESSAGE'&&(item.imageStorageKey||item.imageUrl||item.offerImageUrl)){
-        // Sem fallback texto: erro de mídia sobe para planMediaFailure
-        // (permanente FAILED terminal; transitório RETRY com teto).
-        imageUrl=String(await cacheOfferImage({...item,imageUrl:item.imageUrl||item.offerImageUrl},db)||'').trim();
-        if(!imageUrl)throw Object.assign(new Error('Mídia indisponível para o canal.'),{code:'MEDIA_FETCH_FAILED'});
+      if(!mediaTextFallback&&item.contentType!=='MESSAGE'&&(item.imageStorageKey||item.imageUrl||item.offerImageUrl)){
+        try{
+          imageUrl=String(await cacheOfferImage({...item,imageUrl:item.imageUrl||item.offerImageUrl},db)||'').trim();
+          if(!imageUrl)throw Object.assign(new Error('Mídia indisponível para o canal.'),{code:'MEDIA_FETCH_FAILED'});
+        }catch(mediaError){
+          if(!isMediaError(mediaError))throw mediaError;
+          const plan=planMediaFailure({error:mediaError,attempts:Number(item.attempts||0)+1});
+          if(plan.status!=='TEXT_FALLBACK')throw mediaError;
+          const fields=validateTextFallbackFields({title:item.offerTitle,currentPrice:item.currentPrice,affiliateUrl:item.affiliateUrl,couponUrl:item.couponUrl});
+          if(!fields.valid)throw Object.assign(new Error('Fallback texto sem campos revalidados: '+fields.code),{code:fields.code});
+          await recordPolicyDecision(db,item.accountId,{allowed:true,code:'MEDIA_TEXT_FALLBACK_'+plan.code,entry:'whatsapp-channel',pilotMode:pilot.mode},{offerId:item.offerId,groupId:item.groupId,publicationId:item.id});
+          imageUrl='';
+        }
       }
       const result = await sendWhatsAppChannelText({ channel: item.groupExternalId, message, publicationId: item.id, imageUrl });
       if (result.status === 'WAITING_CONFIRMATION') {
@@ -141,7 +155,8 @@ export default async function(req, res) {
       }
     } catch (error) {
       if (isMediaError(error)) {
-        const plan = planMediaFailure({ error, attempts: Number(item.attempts || 0) + 1 });
+        const plan0 = planMediaFailure({ error, attempts: Number(item.attempts || 0) + 1 });
+        const plan = plan0.status==='TEXT_FALLBACK' ? {...plan0,status:'FAILED',terminal:true,reason:'MEDIA_TEXT_FALLBACK_FAILED'} : plan0;
         await db.query("UPDATE publications SET status=$3,error_message=$4,next_attempt_at=CASE WHEN $5::int IS NULL THEN NULL ELSE now()+($5::text||' seconds')::interval END WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$6",
           [item.id, item.accountId, plan.status, plan.reason + ': ' + clean(error?.message || plan.code), plan.nextAttemptSeconds, claim.dispatchToken]);
         if (plan.terminal) await recordPolicyDecision(db, item.accountId, { allowed:false, code:plan.code, entry:'whatsapp-channel', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });

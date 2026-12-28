@@ -8,7 +8,7 @@ import {
   policyDestinationDaySlots, policyTurnSlots, saoPauloDayKey, saoPauloDayStart,
 } from '../lib/policy-gate.js';
 import {
-  MEDIA_MAX_ATTEMPTS, classifyMediaError, planMediaFailure, validateOfferMedia,
+  MEDIA_MAX_ATTEMPTS, classifyMediaError, planMediaFailure, validateOfferMedia, validateTextFallbackFields,
 } from '../lib/media-policy.js';
 import { createCallBudget, createReadCache, parseRetryAfterSeconds } from '../lib/collection-quota.js';
 import { fetchWithRetry } from '../lib/http-retry.js';
@@ -102,7 +102,7 @@ test('fronteira do dia America/Sao_Paulo', () => {
   assert.equal(saoPauloDayStart(new Date('2026-12-28T02:59:00Z')).toISOString(), '2026-12-27T03:00:00.000Z');
 });
 
-test('mídia: validar antes de enfileirar, sem fallback texto', () => {
+test('mídia: inválida cai pra texto pela porta única', () => {
   assert.equal(validateOfferMedia({ imageUrl: 'https://cdn.exemplo.com/foto.jpg' }).valid, true);
   assert.equal(validateOfferMedia({ imageStorageKey: 'offer-images/a1/o1.jpg' }).valid, true);
   assert.equal(validateOfferMedia({ contentType: 'MESSAGE' }).valid, true);
@@ -110,15 +110,20 @@ test('mídia: validar antes de enfileirar, sem fallback texto', () => {
   assert.equal(validateOfferMedia({ imageUrl: 'http://cdn.exemplo.com/foto.jpg' }).code, 'MEDIA_URL_INVALID');
   assert.equal(validateOfferMedia({ imageUrl: 'https://cdn.exemplo.com/pagina' }).valid, false);
   const gate = evaluatePolicyGate({ entry: 'automatic', platform: 'TELEGRAM', destinationId: 'g1', pilot, media: { imageUrl: '' } });
-  assert.equal(gate.allowed, false);
-  assert.match(gate.message, /sem fallback texto/);
+  assert.equal(gate.allowed, true);
+  assert.equal(gate.code, 'POLICY_ALLOWED_MEDIA_TEXT_FALLBACK');
+  assert.equal(gate.fallback, 'text');
+  // Tetos continuam valendo no fallback.
+  const capped = evaluatePolicyGate({ entry: 'automatic', platform: 'TELEGRAM', destinationId: 'g1', pilot, delivery: true, counts: { byDestination: { g1: { usedToday: 2 } }, dispatchingTotal: 0 }, media: { imageUrl: '' } });
+  assert.equal(capped.allowed, false);
+  assert.equal(capped.code, 'PILOT_DESTINATION_DAY_CAP');
 });
 
-test('mídia: permanente vira FAILED terminal; transitório tem espera e teto', () => {
+test('mídia: permanente cai pra texto; transitório retry teto 3 antes do fallback', () => {
   for (const code of ['MEDIA_URL_INVALID', 'MEDIA_IMAGE_NOT_FOUND', 'MEDIA_TYPE_UNSUPPORTED', 'MEDIA_SIZE_INVALID']) {
     const plan = planMediaFailure({ error: { code }, attempts: 1 });
-    assert.equal(plan.status, 'FAILED', code);
-    assert.equal(plan.terminal, true, code);
+    assert.equal(plan.status, 'TEXT_FALLBACK', code);
+    assert.equal(plan.fallback, 'text', code);
     assert.equal(plan.nextAttemptSeconds, null, code);
   }
   assert.equal(classifyMediaError({ status: 404 }).kind, 'permanent');
@@ -129,8 +134,13 @@ test('mídia: permanente vira FAILED terminal; transitório tem espera e teto', 
   const second = planMediaFailure({ error: { code: 'MEDIA_STORAGE_FAILED' }, attempts: 2 });
   assert.equal(second.nextAttemptSeconds, 3600);
   const exhausted = planMediaFailure({ error: { code: 'MEDIA_FETCH_FAILED' }, attempts: MEDIA_MAX_ATTEMPTS });
-  assert.equal(exhausted.status, 'FAILED');
-  assert.match(exhausted.reason, /MEDIA_RETRY_EXHAUSTED/);
+  assert.equal(exhausted.status, 'TEXT_FALLBACK');
+  assert.match(exhausted.reason, /MEDIA_RETRY_EXHAUSTED_TEXT_FALLBACK/);
+  // Campos do fallback: só oferta atual revalidada.
+  assert.equal(validateTextFallbackFields({ title: 'TV', currentPrice: 100, affiliateUrl: 'https://loja.exemplo/p' }).valid, true);
+  assert.equal(validateTextFallbackFields({ title: '', currentPrice: 100, affiliateUrl: 'https://loja.exemplo/p' }).code, 'TEXT_FALLBACK_TITLE_MISSING');
+  assert.equal(validateTextFallbackFields({ title: 'TV', currentPrice: 0, affiliateUrl: 'https://loja.exemplo/p' }).code, 'TEXT_FALLBACK_PRICE_INVALID');
+  assert.equal(validateTextFallbackFields({ title: 'TV', currentPrice: 100, affiliateUrl: 'http://loja.exemplo/p' }).code, 'TEXT_FALLBACK_LINK_INVALID');
 });
 
 test('cota 429: orçamento por provedor barra antes de chamar', () => {
@@ -256,18 +266,19 @@ test('corrida simulada: turno concorrente de outro caminho é recusado pela guar
   await pg.close();
 });
 
-test('contrato: todos os caminhos reais ligados à porta, sem fallback texto', () => {
+test('contrato: todos os caminhos reais ligados à porta, fallback texto registrado', () => {
   const bridge = read('api/n8n/bridge.js');
   assert.match(bridge, /evaluatePolicyGate\(\{entry:'whatsapp-pull'/);
   assert.match(bridge, /policyTurnSlots/);
   const telegram = read('api/jobs/telegram.js');
-  assert.doesNotMatch(telegram, /text fallback/);
+  assert.match(telegram, /MEDIA_TEXT_FALLBACK_/);
+  assert.match(telegram, /validateTextFallbackFields/);
   assert.match(telegram, /planMediaFailure/);
   assert.match(telegram, /policyClaimGuardSql\(pilot\)/);
   const channel = read('api/jobs/whatsapp-channel.js');
-  assert.doesNotMatch(channel, /text fallback/);
+  assert.match(channel, /MEDIA_TEXT_FALLBACK_/);
   assert.match(channel, /policy: pilot/);
-  assert.match(read('lib/autopilot.js'), /blockedMedia/);
+  assert.match(read('lib/autopilot.js'), /mediaTextFallback/);
   assert.match(read('api/data.js'), /entry:'manual'/);
   assert.match(read('api/data.js'), /entry:'quick-create'/);
   assert.match(read('api/batches.js'), /policyDestinationDaySlots/);

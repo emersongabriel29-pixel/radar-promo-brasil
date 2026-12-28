@@ -14,7 +14,7 @@ import { loadPilotConfig } from 'lib/pilot.js';
 import { loadDispatchRecheckConfig, settleDispatchRecheck } from 'lib/offer-expiry.js';
 import { filterByDestinationDayCap, parsePilotConfig, pilotTurnLimit } from 'lib/pilot-core.js';
 import { loadPolicyCounts, policyClaimGuardSql, policyDayStartSql, policyTurnSlots, recordPolicyDecision } from 'lib/policy-gate.js';
-import { isMediaError, planMediaFailure, validateOfferMedia } from 'lib/media-policy.js';
+import { isMediaError, planMediaFailure, validateOfferMedia, validateTextFallbackFields } from 'lib/media-policy.js';
 
 export const access = 'scheduler';
 export const methods = ['POST'];
@@ -283,11 +283,17 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
         continue;
       }
       const mediaCheck = validateOfferMedia({ contentType: item.contentType, imageUrl: item.imageUrl, imageStorageKey: item.imageStorageKey });
+      let mediaTextFallback = null;
       if (!mediaCheck.valid) {
-        await runQuery('markMediaInvalidTerminal', "UPDATE publications SET status='FAILED',error_message=$3,next_attempt_at=NULL,telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",[item.id,accountId,'MEDIA_INVALID_TERMINAL: '+mediaCheck.code,item.dispatchToken]);
-        await recordPolicyDecision(db, accountId, { allowed:false, code:mediaCheck.code, entry:'scheduler', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
-        result.failed++;
-        continue;
+        const fields = validateTextFallbackFields({ title:item.offerTitle, currentPrice:item.currentPrice, affiliateUrl:item.affiliateUrl, couponUrl:item.couponUrl });
+        if (!fields.valid) {
+        await runQuery('markMediaInvalidTerminal', "UPDATE publications SET status='FAILED',error_message=$3,next_attempt_at=NULL,telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",[item.id,accountId,'MEDIA_TEXT_FALLBACK_INVALID: '+mediaCheck.code+'/'+fields.code,item.dispatchToken]);
+          await recordPolicyDecision(db, accountId, { allowed:false, code:fields.code, entry:'scheduler', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
+          result.failed++;
+          continue;
+        }
+        mediaTextFallback = mediaCheck.code;
+        await recordPolicyDecision(db, accountId, { allowed:true, code:'MEDIA_TEXT_FALLBACK_'+mediaCheck.code, entry:'scheduler', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
       }
       result.processed++;
     let sent=false,lastError='Nenhum bot ativo conectado.',lastFailure=null;
@@ -312,16 +318,21 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
           if(item.shopeeOfficialShop===true)signals.unshift('🏬 Loja oficial');
           if(signals.length)message=message.replace(/\n\nℹ️/, '\n\n'+signals.join('  |  ')+'\n\nℹ️');
         }
-        const hasImage=Boolean(item.imageStorageKey||item.imageUrl);
+        const hasImage=!mediaTextFallback&&Boolean(item.imageStorageKey||item.imageUrl);
         let imageUrl=null;
-        if(item.contentType!=='MESSAGE'&&hasImage){
-          // Mídia inválida barra a oferta: sem fallback texto (decisão
-          // segura registrada em lib/media-policy.js). O erro sobe para
-          // planMediaFailure: permanente FAILED terminal, transitório
-          // RETRY com espera e teto.
-          imageUrl=await cacheOfferImage({...item,imageUrl:item.imageUrl},db);
+        let external;
+        try{
+          if(item.contentType!=='MESSAGE'&&hasImage) imageUrl=await cacheOfferImage({...item,imageUrl:item.imageUrl},db);
+          external=await sendTelegramOffer(token,{...item,imageUrl,message,affiliateUrl:tracked});
+        }catch(mediaError){
+          if(!isMediaError(mediaError))throw mediaError;
+          const plan=planMediaFailure({error:mediaError,attempts:Number(item.attempts||0)+1});
+          if(plan.status!=='TEXT_FALLBACK')throw mediaError;
+          const fields=validateTextFallbackFields({title:item.offerTitle,currentPrice:item.currentPrice,affiliateUrl:item.affiliateUrl,couponUrl:item.couponUrl});
+          if(!fields.valid)throw Object.assign(new Error('Fallback texto sem campos revalidados: '+fields.code),{code:fields.code});
+          await recordPolicyDecision(db,accountId,{allowed:true,code:'MEDIA_TEXT_FALLBACK_'+plan.code,entry:'scheduler',pilotMode:pilot.mode},{offerId:item.offerId,groupId:item.groupId,publicationId:item.id});
+          external=await sendTelegramOffer(token,{...item,imageUrl:null,message,affiliateUrl:tracked});
         }
-        const external=await sendTelegramOffer(token,{...item,imageUrl,message,affiliateUrl:tracked});
         providerAccepted=true;
         await runQuery('markPublished', "UPDATE publications SET status='PUBLISHED',published_at=now(),error_message=NULL,telegram_connection_id=$3,external_message_id=$4,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$5",[item.id,accountId,connection.id,String(external?.message_id||''),item.dispatchToken]);
         await runQuery('markConnectionHealthy', "UPDATE telegram_connections SET failure_count=0,last_seen_at=now(),status='ACTIVE',updated_at=now() WHERE id=$1 AND account_id=$2",[connection.id,accountId]);
@@ -335,7 +346,7 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
         }
         if(isMediaError(error)){
           const plan=planMediaFailure({error,attempts:Number(item.attempts||0)+1});
-          if(plan.terminal){
+          if(plan.status==='TEXT_FALLBACK'||plan.terminal){
             await runQuery('markMediaFailedTerminal', "UPDATE publications SET status='FAILED',error_message=$3,next_attempt_at=NULL,telegram_connection_id=NULL,dispatch_token=NULL WHERE id=$1 AND account_id=$2 AND status='DISPATCHING' AND dispatch_token=$4",[item.id,accountId,plan.reason+': '+lastError,item.dispatchToken]);
             await recordPolicyDecision(db, accountId, { allowed:false, code:plan.code, entry:'scheduler', pilotMode:pilot.mode }, { offerId:item.offerId, groupId:item.groupId, publicationId:item.id });
           }else{

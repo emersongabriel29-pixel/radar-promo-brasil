@@ -46,6 +46,8 @@ Continuidade Android de 26/11: limites HTTP e preservação de favoritos, 69 tes
 
 ## Documentos vigentes
 
+- [Mídia inválida cai pra texto — decisão de Emerson — 27/12/2026](./MIDIA-FALLBACK-TEXTO-2026-12-27.md)
+
 - [Decisão: trava dura WhatsApp manual + DISPATCHING block — 27/12/2026](./DECISAO-TRAVA-WHATSAPP-DISPATCHING-2026-12-27.md)
 
 - [Bloqueadores J4 (vazio honesto sob 429 no feed) e J5 (trava do manual de WhatsApp) — 27/12/2026](./BLOQUEADORES-J4-J5-2026-12-27.md)

@@ -430,6 +430,10 @@ O dispatcher Telegram agora usa `sendPhoto` quando existe imagem válida e `send
 
 
 
+### Atualização 2026-12-27 22:04 — decisão de Emerson: mídia inválida cai pra texto
+
+Mídia inválida/ausente não barra mais a oferta em nenhum caminho (automático, manual avulso, lote, Criação rápida, pull WhatsApp GROUP, canal WhatsApp, scheduler Telegram, social Facebook): cai pra texto pela porta única de política, com tetos do piloto (2/turno, 2/destino/dia), freio 56/672, contenção WhatsApp e DISPATCHING block valendo igual, e registro `MEDIA_TEXT_FALLBACK_*` em `activity_log`. Erro permanente de mídia cai pra texto de imediato; erro transitório tem retry de mídia com espera e teto de 3 tentativas antes do fallback. O texto do fallback é reconstruído na entrega somente com campos revalidados da oferta atual (título, preço atual, link afiliado/cupom HTTPS; preço oficial ≤24h pelo DISPATCHING block) — nunca herda texto/link da publicação/oferta que caiu. Sem campo revalidado válido, FAILED terminal registrado. Instagram é a exceção de plataforma: a API oficial exige imagem, então post sem mídia válida falha registrado (`MEDIA_TEXT_FALLBACK_UNSUPPORTED_INSTAGRAM`), sem contorno. Coleta/publicação seguem desligadas; religar só com ordem nova.
+
 ## 18. Cadência e orçamento de execução — v661
 
 O plano Free do Hatchable impõe frequência mínima de uma hora para crons declarados. A implantação não pode declarar crons de 5 ou 15 minutos; o dry-run rejeita essas frequências. Para acelerar o fluxo sem exceder a quota de one-shots:
