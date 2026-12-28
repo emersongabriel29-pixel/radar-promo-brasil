@@ -1,3 +1,4 @@
+- [Painel: faixa de saúde, selo seco/real, impacto e busca global — 27/12/2026](./PAINEL-SAUDE-SELO-BUSCA-2026-12-27.md)
 - [Ranking — mais vendidas primeiro, sem limiar fixo — 27/12/2026](./RANKING-MAIS-VENDIDAS-PRIMEIRO-2026-12-27.md)
 - [Pacote Stitch/Emerson — WhatsApp automático + avulso, contenção piloto (allowlist vazia + abertura fechada) — 27/12/2026](./PACOTE-STITCH-WHATSAPP-CONTENCAO-PILOTO-2026-12-27.md)
 - [Trio 100% — porta única de política, mídia, tetos conjuntos, cota 429 — 27/12/2026](./PORTA-UNICA-POLITICA-2026-12-27.md)

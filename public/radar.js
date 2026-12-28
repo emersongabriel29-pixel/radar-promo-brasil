@@ -186,11 +186,46 @@ function switchOfferCategory(categoryId) {
   selectedGroups.offerCategory = category.id;
   show(category.views[0]);
 }
-function stateStrip(){
-  var ready=(D.publications||[]).filter(function(x){return x.status==="READY"||x.status==="SCHEDULED";}).length;
+// Faixa de saúde (2026-12-27): estado real em TODAS as 25 abas, olhando o
+// todo — coleta/publicação, fila/freio, ofertas, destinos, prontidão,
+// falhas de carga e hora de Brasília. Selo seco/real: com coleta e
+// publicação desligadas por decisão, o painel está SECO (nada envia);
+// REAL só aparece quando houver ordem de religamento registrada no estado.
+// Nenhuma função sai: a faixa só informa, não trava nem esconde aba.
+function modeSeal(){
+  var live=!!(D.automation&&(D.automation.collectionEnabled||D.automation.publishingEnabled));
+  return live
+    ? '<span class="pill err" title="Coleta ou publicação ligada: ações podem enviar de verdade">REAL · envia</span>'
+    : '<span class="pill idle" title="Coleta e publicação desligadas por decisão: nada é enviado">SECO · nada envia</span>';
+}
+function healthStrip(){
+  var ready=(D.publications||[]).filter(function(x){return x.status==="READY"||x.status==="SCHEDULED"||x.status==="DISPATCHING";}).length;
   var approved=(D.offers||[]).filter(function(x){return x.status==="APPROVED";}).length;
   var dest=(D.groups||[]).filter(function(x){return x.status==="ACTIVE"&&String(x.externalId||"").trim();}).length;
-  return '<div class="state-strip" role="status"><span class="state-dot off" aria-hidden="true"></span><div class="grow"><b>Automático é o padrão.</b> Coleta e publicação estão <b>desligadas por decisão</b> — zero aqui é o esperado, não é erro. Fila <b>'+(ready?"com "+ready+" prontas":"IDLE (vazia)")+'</b> · freio 56/destino e 672 total · '+approved+' ofertas aprovadas · '+dest+' destinos ativos. Clique manual avulso continua disponível nas suas abas.</div></div>';
+  var pct=D.readiness&&D.readiness.operationalPercent!=null?D.readiness.operationalPercent+"% prontidão":"prontidão não medida";
+  var fails=(D.loadFailures||[]).length;
+  var hora=new Date().toLocaleTimeString("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit"});
+  return '<div class="state-strip health-strip" role="status"><span class="state-dot off" aria-hidden="true"></span><div class="grow"><b>Saúde do Radar</b> '+modeSeal()+' Coleta e publicação <b>desligadas por decisão</b> — zero é o esperado. Fila <b>'+(ready?ready+" na fila":"IDLE (vazia)")+'</b> · freio 56/destino e 672 total · piloto 2/destino/dia · '+approved+' ofertas aprovadas · '+dest+' destinos ativos · '+pct+(fails?' · <b>'+fails+' área(s) sem atualizar</b>':'')+' · '+hora+' (Brasília). Automático é o padrão; clique manual avulso segue nas suas abas.</div></div>';
+}
+function stateStrip(){return healthStrip();}
+// Busca global (2026-12-27): acha aba/função, oferta, destino e modelo pelo
+// nome, sem sair do painel. Só navega — não executa ação, não envia nada.
+function globalSearch(input){
+  var box=document.getElementById("global-search-results");if(!box)return;
+  var q=String(input.value||"").trim().toLowerCase();
+  if(q.length<2){box.hidden=true;box.innerHTML="";return;}
+  var hits=[];
+  NAV.forEach(function(n){if((n[1]+" "+n[3]).toLowerCase().indexOf(q)>-1)hits.push({view:n[0],label:n[1],kind:"Aba · "+n[3]});});
+  (D.offers||[]).slice(0,400).forEach(function(o){if(String(o.title||"").toLowerCase().indexOf(q)>-1)hits.push({view:"offers",label:o.title,kind:"Oferta · "+(o.source||"")});});
+  (D.groups||[]).forEach(function(g){if(String(g.name||"").toLowerCase().indexOf(q)>-1)hits.push({view:"telegram-groups",label:g.name,kind:"Destino"});});
+  (D.messageTemplates||[]).forEach(function(t){if(String(t.name||t.title||"").toLowerCase().indexOf(q)>-1)hits.push({view:"templates",label:t.name||t.title,kind:"Modelo de mensagem"});});
+  box.innerHTML=hits.length?hits.slice(0,12).map(function(h){return '<button type="button" class="global-hit" data-action="globalSearchGo(\''+h.view+'\')"><b>'+esc(h.label)+'</b><small>'+esc(h.kind)+'</small></button>';}).join(""):'<div class="global-hit muted">Nada encontrado para “'+esc(q)+'”.</div>';
+  box.hidden=false;
+}
+function globalSearchGo(view){
+  var box=document.getElementById("global-search-results");if(box){box.hidden=true;box.innerHTML="";}
+  var input=document.getElementById("global-search");if(input)input.value="";
+  show(view);
 }
 function emptyState(t,why){
   return '<div class="empty empty-state"><b>'+esc(t)+'</b><p>'+esc(why||"Nada aqui ainda. Com a coleta desligada por decisão, vazio é o estado esperado.")+'</p></div>';
@@ -199,7 +234,13 @@ function pillFor(status){
   var tone={APPROVED:"live",ACTIVE:"live",PUBLISHED:"live",READY:"warn",SCHEDULED:"warn",PENDING:"warn",PAUSED:"idle",DRAFT:"idle",FAILED:"err",REJECTED:"err",BLOCKED_SAFETY:"err"}[status]||"idle";
   return '<span class="pill '+tone+'">'+esc(LABEL[status]||status||"—")+'</span>';
 }
-function confirmAction(msg){return confirm(msg);}
+// Confirmação de impacto (2026-12-27, regra do Emerson: olhar o todo antes
+// de fazer, mexer aqui altera ali). Toda confirmação do painel mostra o
+// efeito no resto do sistema antes do clique valer.
+function confirmAction(msg,impact){
+  var whole=impact||"Efeito no todo: pode mexer com ranking, fila/freio, destinos, site/app e expiração de 48h. Coleta e publicação seguem desligadas; nada é enviado sem ordem nova.";
+  return confirm(msg+"\n\n"+whole);
+}
 // Sessão Hatchable (member/admin): a plataforma responde 401
 // {error:'login_required', login_url} quando a sessão não acompanha a
 // chamada (ex.: reload). Restauramos uma vez pelo login_url oficial,
@@ -2726,7 +2767,7 @@ function render() {
   var globalOfferAction=document.getElementById("global-create-offer");
   if(globalOfferAction)globalOfferAction.hidden=current==="offers";
   var fn=VIEW_RENDER[current]||"dashboard";
-  var head=(current==="dashboard"||current==="queues"||current==="offers"||current==="reports")?stateStrip():"";
+  var head=healthStrip();
   document.getElementById("content").innerHTML =
     '<section class="view on">' + head + (window[fn]?window[fn]():"") + "</section>";
   loadMarketplaceStatus();

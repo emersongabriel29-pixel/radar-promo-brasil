@@ -111,3 +111,14 @@ img,svg,video{max-width:100%;height:auto}
   .metric b{overflow-wrap:anywhere}
   .pill{max-width:100%;height:auto;min-height:20px;white-space:normal;text-align:center;line-height:1.25;padding-top:3px;padding-bottom:3px}
 }
+
+/* Faixa de saúde + busca global (2026-12-27) */
+.health-strip .pill{vertical-align:middle;margin:0 4px}
+.topactions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.global-search-wrap{position:relative;min-width:min(260px,70vw)}
+.global-search-results{position:absolute;right:0;top:calc(100% + 6px);z-index:80;width:min(360px,88vw);background:var(--rp-surface);border:1px solid var(--rp-line);border-radius:var(--rp-radius-lg);box-shadow:0 12px 32px rgba(15,23,42,.18);padding:6px;max-height:60dvh;overflow-y:auto}
+.global-hit{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:none;border:0;border-radius:var(--rp-radius);padding:9px 10px;cursor:pointer;font:inherit;color:var(--rp-ink)}
+.global-hit:hover,.global-hit:focus-visible{background:rgba(37,99,235,.08)}
+.global-hit small{color:var(--rp-muted)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:900px){.global-search-wrap{flex:1 1 200px}.global-search-results{left:0;right:auto}}
