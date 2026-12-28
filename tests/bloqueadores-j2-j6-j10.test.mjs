@@ -135,7 +135,7 @@ test('J6: fronteira de leitura 47h59 visível, 48h00 e 48h30 ocultas', () => {
 
 test('J6: filtro de leitura aplicado em seletor, feed, oportunidades e painel', () => {
   assert.match(notExpired48hSql('o'), /interval '48 hours'/);
-  assert.match(notExpired48hSql('o'), /source_type = 'OFFICIAL_API'/);
+  assert.match(notExpired48hSql('o'), /source_type IN \('OFFICIAL_API','MANUAL_AFFILIATE_PAGE'\)/);
   const feedSql = buildPublicFeedQueries(parsePublicFeedQuery({})).rowsSql;
   assert.match(feedSql, /interval '48 hours'/);
   assert.match(feedSql, /interval '24 hours'/);

@@ -4,6 +4,7 @@ import { config } from 'hatchable';
 import { publicFeedImages } from 'lib/feed-images.js';
 import { createKeyedRateLimiter, enforcePublicRateLimit } from 'lib/security.js';
 import { classifyFeedError, filterPublishableOffers } from 'lib/public-offers-feed.js';
+import { trustedPriceExistsSql } from 'lib/trusted-price.js';
 const limiter = createKeyedRateLimiter({ windowMs: 60_000, max: 120 });
 
 export const access = 'public';
@@ -36,19 +37,7 @@ export default async function(req, res) {
   const order = sort === 'discount' ? 'o.discount_percent DESC, o.created_at DESC' : sort === 'score' ? 'o.radar_score DESC, o.score DESC, o.created_at DESC' : 'o.created_at DESC';
   const params = [slug];
   let filters = `o.status IN ('APPROVED','PUBLISHED') AND o.current_price>0 AND o.affiliate_url LIKE 'https://%'
-    AND EXISTS (
-      SELECT 1 FROM offer_price_history ph
-      WHERE ph.account_id=o.account_id AND ph.offer_id=o.id
-        AND ph.source_type='OFFICIAL_API'
-        AND ph.verified_at >= now()-interval '24 hours' AND ph.verified_at <= now()
-        AND ph.price=o.current_price
-        AND ph.original_price IS NOT DISTINCT FROM o.original_price
-        AND ph.verified_at=(
-          SELECT MAX(ph2.verified_at) FROM offer_price_history ph2
-          WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id
-            AND ph2.source_type='OFFICIAL_API'
-        )
-    )`;
+    AND ${trustedPriceExistsSql({offerAlias:'o'})}`;
   if (q) { params.push('%' + q + '%'); filters += ` AND (o.title ILIKE $2 OR o.source ILIKE $2)`; }
   if (category) { params.push(category); filters += ` AND c.name=$${params.length}`; }
   const offerId = String(req.query.id || '').trim().slice(0,128);

@@ -20,8 +20,9 @@ test('master_v1 + oferta não aprovada (PENDING/NEEDS_REVIEW/READY) não é eleg
 test('master_v1 + aprovada sem preço oficial ≤24h não é elegível (sem isenção master_v1)', () => {
   assert.doesNotMatch(eligiblePublication, /eligibility_policy_version='master_v1' OR/);
   assert.match(eligiblePublication, /p\.offer_id IS NULL OR EXISTS\(SELECT 1 FROM offer_price_history ph/);
-  assert.match(eligiblePublication, /ph\.source_type='OFFICIAL_API'/);
-  assert.match(eligiblePublication, /ph\.verified_at IS NOT NULL AND ph\.verified_at>=now\(\)-interval '24 hours' AND ph\.verified_at<=now\(\)/);
+  assert.match(eligiblePublication, /ph\.source_type IN \('OFFICIAL_API','MANUAL_AFFILIATE_PAGE'\)/);
+  assert.match(eligiblePublication, /ph\.source_type='OFFICIAL_API' AND ph\.verified_at>=now\(\)-interval '24 hours'/);
+  assert.match(eligiblePublication, /ph\.source_type='MANUAL_AFFILIATE_PAGE' AND ph\.verified_at>=now\(\)-interval '48 hours'/);
   // Snapshot diário nunca satisfaz: só OFFICIAL_API entra no gate.
   assert.doesNotMatch(eligiblePublication, /DAILY_SNAPSHOT/);
 });
@@ -47,7 +48,7 @@ test('legacy mantém o comportamento (validação, classificação e imagem exig
 test('claim (Telegram e WhatsApp) herda os gates de aprovação e preço oficial', () => {
   for (const sql of [claimStatements('pub', 'acc')[1].sql, claimStatements('pub', 'acc', null, '$5')[1].sql]) {
     assert.doesNotMatch(sql, /'PENDING'|'NEEDS_REVIEW'/);
-    assert.match(sql, /source_type='OFFICIAL_API'/);
+    assert.match(sql, /source_type IN \('OFFICIAL_API','MANUAL_AFFILIATE_PAGE'\)/);
     assert.match(sql, /interval '24 hours'/);
   }
 });

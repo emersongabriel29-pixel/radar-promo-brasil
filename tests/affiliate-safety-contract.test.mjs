@@ -15,7 +15,7 @@ test('medication safety blocks anti-allergy products and rejects them in AliExpr
 
 test('delivery requires validated offers, official price evidence, and usable assets', () => {
   assert.match(delivery, /validation_status IN \('VALIDATED','APPROVED'\)/);
-  assert.match(delivery, /source_type='OFFICIAL_API'/);
+  assert.match(delivery, /trustedPriceExistsSql/);
   assert.match(delivery, /current_price>0/);
   assert.match(delivery, /affiliate_url/);
   assert.match(delivery, /image_url/);

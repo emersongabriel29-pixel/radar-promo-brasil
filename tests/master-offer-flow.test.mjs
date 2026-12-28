@@ -68,5 +68,5 @@ test('publicações novas usam política Master versionada, mas aprovação e pr
   // Sem isenção master_v1 do preço oficial ≤24h nem da aprovação humana.
   assert.doesNotMatch(eligiblePublication, /eligibility_policy_version='master_v1' OR p\.offer_id IS NULL/);
   assert.doesNotMatch(eligiblePublication, /'PENDING'|'NEEDS_REVIEW'/);
-  assert.match(eligiblePublication, /source_type='OFFICIAL_API'/);
+  assert.match(eligiblePublication, /source_type IN \('OFFICIAL_API','MANUAL_AFFILIATE_PAGE'\)/);
 });

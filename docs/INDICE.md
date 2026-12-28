@@ -1,3 +1,4 @@
+- [Lane manual Mercado Livre (meli.la, preço manual 48h) — 28/12/2026](./LANE-MANUAL-ML-2026-12-28.md)
 - [Painel: faixa de saúde, selo seco/real, impacto e busca global — 27/12/2026](./PAINEL-SAUDE-SELO-BUSCA-2026-12-27.md)
 # Documentação oficial — Radar Promo Brasil
 

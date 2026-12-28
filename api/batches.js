@@ -6,6 +6,7 @@ import { checkEnqueueCapacity } from 'lib/queue-health.js';
 import { evaluatePolicyGate, loadPolicyCounts, policyDestinationDaySlots, recordPolicyDecision } from 'lib/policy-gate.js';
 import { loadPilotConfig } from 'lib/pilot.js';
 import { validateOfferMedia } from 'lib/media-policy.js';
+import { trustedPriceExistsSql } from 'lib/trusted-price.js';
 // Offer eligibility is checked from account-scoped rows below.
 
 export const access='member';
@@ -19,7 +20,7 @@ async function loadPreview(accountId,categoryId,groupId){
   const botConnected=Boolean((await db.query("SELECT id FROM telegram_connections WHERE account_id=$1 AND status='ACTIVE' LIMIT 1",[accountId])).rows[0]);
   const chosen=groupId?groups.filter(g=>g.id===groupId):groups.filter(g=>g.status==='ACTIVE'&&String(g.externalId||'').trim());
   if(groupId&&!chosen.length)throw Object.assign(new Error('Destino Telegram não encontrado nesta conta.'),{status:400});
-  const offers=(await db.query("SELECT id,title,source,category_id AS \"categoryId\",current_price AS \"currentPrice\",original_price AS \"originalPrice\",affiliate_url AS \"affiliateUrl\",image_url AS \"imageUrl\",image_storage_key AS \"imageStorageKey\",message,status,storefront_visible AS \"storefrontVisible\" FROM offers o WHERE account_id=$1 AND status IN ('APPROVED','PUBLISHED') AND affiliate_url LIKE 'https://%' AND current_price>0 AND original_price>current_price AND EXISTS(SELECT 1 FROM offer_price_history ph WHERE ph.account_id=o.account_id AND ph.offer_id=o.id AND ph.source_type='OFFICIAL_API' AND ph.verified_at>=now()-interval '24 hours' AND ph.verified_at<=now() AND ph.original_price IS NOT NULL AND ph.price=o.current_price AND ph.original_price=o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=o.account_id AND ph2.offer_id=o.id AND ph2.source_type='OFFICIAL_API')) AND ($2::text IS NULL OR category_id=$2) ORDER BY created_at DESC LIMIT 100",[accountId,categoryId||null])).rows;
+  const offers=(await db.query(`SELECT id,title,source,category_id AS \"categoryId\",current_price AS \"currentPrice\",original_price AS \"originalPrice\",affiliate_url AS \"affiliateUrl\",image_url AS \"imageUrl\",image_storage_key AS \"imageStorageKey\",message,status,storefront_visible AS \"storefrontVisible\" FROM offers o WHERE account_id=$1 AND status IN ('APPROVED','PUBLISHED') AND affiliate_url LIKE 'https://%' AND current_price>0 AND original_price>current_price AND ${trustedPriceExistsSql({offerAlias:'o'})} AND ($2::text IS NULL OR category_id=$2) ORDER BY created_at DESC LIMIT 100`,[accountId,categoryId||null])).rows;
   // Porta única: mídia inválida cai pra texto no lote (registrado na entrega).
   const validOffers=offers.filter(o=>httpsUrl(o.affiliateUrl));
   const eligible=validOffers;

@@ -261,3 +261,5 @@ Decisão de Emerson (22:53-22:54): limiar 20%/R$20 recusado, "sempre chamar prim
 ## 27/12/2026 — Painel: faixa de saúde, selo seco/real, impacto, busca global
 
 Emerson autorizou incluir ideias úteis em todas as funcionalidades. Faixa de saúde nas 25 abas, selo SECO/REAL, confirmação com impacto no todo e busca global que só navega. Nenhuma função removida, nada religado/enviado. Doc: `docs/PAINEL-SAUDE-SELO-BUSCA-2026-12-27.md` + espelho. Rollback: reverter commit nos dois ambientes.
+
+- 2026-12-28 — Lane manual ML (Emerson “Faça”): importar meli.la do Gerador oficial + preço manual MANUAL_AFFILIATE_PAGE válido 48h, sem virar OFFICIAL_API, sem scraping/cookie, importar não enfileira/publica, porta única/tetos/freio/contenção/DISPATCHING valendo. Doc: LANE-MANUAL-ML-2026-12-28.md. Coleta/publicação não religadas.

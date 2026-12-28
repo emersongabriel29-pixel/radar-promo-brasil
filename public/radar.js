@@ -1081,8 +1081,32 @@ function quick() {
       .join("") +
     "</div></div></div>" +
     '<div class="card csp-margin-top-16px"><h3>Descobrir produtos no Mercado Livre</h3><p class="muted">Pesquise por palavras para descobrir produtos do catálogo ou cole o ID/URL de um anúncio individual para consultar preço, estoque e imagem pela API oficial. Catálogo não confirma anúncio comprável. O link comissionado deve ser gerado/confirmado no <a href="https://www.mercadolivre.com.br/l/afiliados-gerar-link" target="_blank" rel="noopener noreferrer">portal oficial de afiliados ↗</a>; o Radar não inventa comissão nem publica automaticamente.</p><div class="field"><label for="marketSearchQuery">Nome, ID ou URL do anúncio</label><input class="input" id="marketSearchQuery" placeholder="Ex.: fone bluetooth ou MLB1234567890 ou URL do anúncio" maxlength="500"></div><button class="btn csp-margin-top-12px" data-action="searchMercadoLivreProducts(this)">Buscar produto/anúncio</button><div id="marketSearchResults" class="list csp-margin-top-12px"></div></div>' +
+    '<div class="card csp-margin-top-16px"><h3>Lane manual Mercado Livre (meli.la)</h3><p class="muted">Cole uma linha por oferta gerada no <a href="https://www.mercadolivre.com.br/l/afiliados-gerar-link" target="_blank" rel="noopener noreferrer">Gerador oficial de Afiliados ↗</a>: <b>link meli.la | título | preço atual | preço anterior | imagem HTTPS | URL do produto</b>. Preço anterior, imagem e produto são opcionais. O preço é manual da página de afiliados, válido por 48h, não é preço de API oficial. Importar não enfileira nem publica; depois vale a porta única, tetos e freio.</p><div class="field"><label for="mlManualLaneItems">Ofertas ML em lote (máx. 50)</label><textarea class="input" id="mlManualLaneItems" rows="7" placeholder="https://meli.la/exemplo | Power Bank 20000mAh | 96,77 | 199,00 | https://imagem... | https://www.mercadolivre.com.br/..."></textarea></div><div class="field"><label><input id="mlManualLaneConfirmed" type="checkbox"> Confirmo: links gerados no Gerador oficial e preços conferidos manualmente agora na página de afiliados.</label></div><button class="btn csp-margin-top-12px" data-action="importMercadoLivreManualLane(this)">Importar lane manual ML</button><div id="mlManualLaneResult" class="callout csp-hidden csp-margin-top-12px"></div></div>' +
     recent()
   );
+}
+async function importMercadoLivreManualLane(button) {
+  var raw = document.getElementById('mlManualLaneItems')?.value || '';
+  var confirmed = document.getElementById('mlManualLaneConfirmed')?.checked;
+  var box = document.getElementById('mlManualLaneResult');
+  var items = raw.split(/\r?\n/).map(function(line){ return line.trim(); }).filter(Boolean).map(function(line){
+    var parts = line.split('|').map(function(x){ return x.trim(); });
+    return { affiliateUrl: parts[0] || '', title: parts[1] || '', currentPrice: parts[2] || '', originalPrice: parts[3] || null, imageUrl: parts[4] || '', productUrl: parts[5] || '' };
+  });
+  if (!items.length) { toast('Cole ao menos uma linha meli.la.'); return; }
+  if (!confirmed) { toast('Confirme link oficial e preço conferido manualmente.'); return; }
+  if (button) button.disabled = true;
+  try {
+    var response = await fetch('/api/mercadolivre/manual-lane', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ items: items, confirmedManualPrice: true }) });
+    var data = await response.json();
+    if (!response.ok) throw Error(data.error || 'Não foi possível importar a lane manual ML.');
+    if (box) { box.classList.remove('csp-hidden'); box.textContent = data.imported + ' oferta(s) importada(s)/atualizada(s). ' + (data.note || ''); }
+    toast('Lane manual ML importada sem publicar.');
+    await load();
+  } catch (error) {
+    if (box) { box.classList.remove('csp-hidden'); box.textContent = error.message || 'Falha na lane manual ML.'; }
+    toast(error.message || 'Falha na lane manual ML.');
+  } finally { if (button) button.disabled = false; }
 }
 function queues() {
   return (

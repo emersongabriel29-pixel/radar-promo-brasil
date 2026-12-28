@@ -16,6 +16,7 @@ import { notExpired48hSql } from 'lib/offer-expiry-core.js';
 import { requestSchedulerNow } from 'lib/scheduler-now.js';
 import { evaluatePolicyGate, loadPolicyCounts, recordPolicyDecision } from 'lib/policy-gate.js';
 import { loadPilotConfig } from 'lib/pilot.js';
+import { trustedPriceExistsSql } from 'lib/trusted-price.js';
 
 export const access='member';
 export const methods=['GET','POST','PUT','DELETE'];
@@ -139,8 +140,8 @@ export default async function(req,res){
         const gate=evaluateWhatsappManualSend({platform:group.platform,destinationId:group.id,destinationType:group.destinationType,...whatsappContainment,confirmed:b.confirmWhatsappManual,connectionVerified24h:true,channelReady:true});
         if(!gate.allowed){await recordWhatsappRefusal(a.id,{code:gate.code,entry:'manual-publication',offerId,groupId,destinationType:group.destinationType});return res.status(gate.status).json({error:gate.message,code:gate.code});}
       }
-      const verifiedPrice=(await db.query("SELECT ph.id FROM offer_price_history ph JOIN offers o ON o.id=ph.offer_id AND o.account_id=ph.account_id WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type='OFFICIAL_API' AND ph.verified_at>=now()-interval '24 hours' AND ph.verified_at<=now() AND ph.price=o.current_price AND ph.original_price IS NOT DISTINCT FROM o.original_price AND ph.verified_at=(SELECT MAX(ph2.verified_at) FROM offer_price_history ph2 WHERE ph2.account_id=ph.account_id AND ph2.offer_id=ph.offer_id AND ph2.source_type='OFFICIAL_API') LIMIT 1",[a.id,offerId])).rows[0];
-      if(!verifiedPrice)return res.status(412).json({error:'Envio bloqueado: o preço atual e o preço original precisam ser confirmados pela API oficial nas últimas 24 horas e corresponder aos valores da oferta.'});
+      const verifiedPrice=(await db.query(`SELECT o.id FROM offers o WHERE o.account_id=$1 AND o.id=$2 AND ${trustedPriceExistsSql({offerAlias:'o'})} LIMIT 1`,[a.id,offerId])).rows[0];
+      if(!verifiedPrice)return res.status(412).json({error:'Envio bloqueado: preço precisa estar confirmado pela API oficial nas últimas 24 horas ou manualmente na página de afiliados ML nas últimas 48 horas, batendo com a oferta.'});
       if(b.scheduledAt&&!Number.isFinite(Date.parse(b.scheduledAt)))return res.status(400).json({error:'Data de agendamento inválida.'});
       // Conexão verificada ≤24h (GROUP) / canal pronto (CHANNEL): destino
       // válido é critério de abertura junto da lista e da flag.
@@ -210,7 +211,7 @@ export default async function(req,res){
         const currentState=(await db.query('SELECT status FROM offers WHERE id=$1 AND account_id=$2',[item,a.id])).rows[0];
         if(!currentState)return res.status(404).json({error:'Oferta não encontrada.'});
         if(String(currentState.status||'').toUpperCase()==='ARCHIVED'){
-          const fresh=(await db.query("SELECT ph.id FROM offer_price_history ph WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type='OFFICIAL_API' AND ph.verified_at>now()-interval '48 hours' LIMIT 1",[a.id,item])).rows[0];
+          const fresh=(await db.query("SELECT ph.id FROM offer_price_history ph WHERE ph.account_id=$1 AND ph.offer_id=$2 AND ph.source_type IN ('OFFICIAL_API','MANUAL_AFFILIATE_PAGE') AND ph.verified_at>now()-interval '48 hours' LIMIT 1",[a.id,item])).rows[0];
           if(!fresh)return res.status(412).json({error:'Oferta expirada pela regra das 48 horas: revalide o preço na API oficial (nova coleta) antes de aprovar novamente.'});
         }
       }

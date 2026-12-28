@@ -48,7 +48,7 @@ test('status fora do catálogo ativo não expira de novo (idempotente)', () => {
 
 test('job de expiração: só OFFICIAL_API conta, sem DELETE, com marcador e lote', () => {
   const lib = read('lib/offer-expiry.js');
-  assert.match(lib, /source_type = 'OFFICIAL_API'/);
+  assert.match(lib, /source_type IN \('OFFICIAL_API','MANUAL_AFFILIATE_PAGE'\)/);
   assert.doesNotMatch(lib, /DAILY_SNAPSHOT/);
   assert.doesNotMatch(lib, /DELETE FROM offers/);
   assert.match(lib, /status = 'ARCHIVED'/);
@@ -68,7 +68,7 @@ test('cron horário declarado e job é só de expiração (scheduler)', () => {
 test('reativação de expirada exige preço oficial ≤48h + aprovação humana', () => {
   const data = read('api/data.js');
   assert.match(data, /ARCHIVED/);
-  assert.match(data, /source_type='OFFICIAL_API' AND ph\.verified_at>now\(\)-interval '48 hours'/);
+  assert.match(data, /source_type IN \('OFFICIAL_API','MANUAL_AFFILIATE_PAGE'\) AND ph\.verified_at>now\(\)-interval '48 hours'/);
   assert.match(data, /regra das 48 horas/);
   const policy = read('lib/offer-flow-policy.js');
   assert.match(policy, /OFFER_EXPIRED_48H_WITHOUT_OFFICIAL_PRICE/);

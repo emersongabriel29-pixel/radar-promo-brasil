@@ -23,7 +23,7 @@ test('queries keep eligibility gate and parameterize every filter', () => {
   const parsed = parsePublicFeedQuery({ q: "a'; DROP TABLE offers;--", category: 'Casa', store: ['Shopee', 'Amazon'] });
   const { countSql, countParams, rowsSql, rowsParams } = buildPublicFeedQueries(parsed);
   assert.match(countSql, /status IN \('APPROVED','PUBLISHED'\)/);
-  assert.match(countSql, /source_type='OFFICIAL_API'/);
+  assert.match(countSql, /source_type IN \('OFFICIAL_API','MANUAL_AFFILIATE_PAGE'\)/);
   assert.match(countSql, /interval '24 hours'/);
   assert.ok(!countSql.includes('DROP TABLE'));
   assert.ok(countParams.some(p => String(p).includes('DROP TABLE')));
