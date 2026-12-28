@@ -77,7 +77,12 @@ test('fronteira 24h consistente e inclusiva (JS e SQL)', () => {
   assert.equal(planDispatchRecheck(at24, 'block', NOW).action, 'send');
   const after24 = { ...at24, lastOfficialVerifiedAt: new Date(NOW.getTime() - 24 * 3600000 - 1).toISOString() };
   assert.equal(planDispatchRecheck(after24, 'block', NOW).action, 'defer');
-  assert.match(eligiblePublication, /ph\.verified_at>=now\(\)-interval '24 hours' AND ph\.verified_at<=now\(\)/);
+  // Fronteira inclusiva nas duas fontes confiáveis: oficial >=24h,
+  // manual de afiliados >=48h, futuro nunca (<=now()).
+  assert.match(eligiblePublication, /ph\.source_type='OFFICIAL_API' AND ph\.verified_at>=now\(\)-interval '24 hours'/);
+  assert.match(eligiblePublication, /ph\.source_type='MANUAL_AFFILIATE_PAGE' AND ph\.verified_at>=now\(\)-interval '48 hours'/);
+  assert.match(eligiblePublication, /AND ph\.verified_at<=now\(\)/);
+  assert.doesNotMatch(eligiblePublication, /DAILY_SNAPSHOT/);
   for (const f of ['lib/autopilot.js', 'api/data.js', 'api/batches.js', 'lib/public-offers-feed.js']) {
     assert.doesNotMatch(read(f), /verified_at>now\(\)-interval '24 hours'/, f);
   }

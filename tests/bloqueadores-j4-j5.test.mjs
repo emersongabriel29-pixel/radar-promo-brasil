@@ -150,7 +150,12 @@ test('J4 offers-feed com token e handler legado seguem o mesmo contrato', () => 
   assert.match(tokenFeed, /status: 'unavailable'/);
   assert.match(tokenFeed, /total: null/);
   assert.match(tokenFeed, /affiliate_url LIKE 'https:\/\/%'/);
-  assert.match(tokenFeed, /original_price IS NOT DISTINCT FROM/);
+  // Preço confiável delega ao SQL compartilhado (oficial 24h/manual 48h,
+  // original batendo, snapshot fora) — mesmo contrato do feed público.
+  assert.match(tokenFeed, /trustedPriceExistsSql\(\{offerAlias:'o'\}\)/);
+  const trusted = read('lib/trusted-price.js');
+  assert.match(trusted, /ph\.original_price IS NOT DISTINCT FROM trusted_offer\.original_price/);
+  assert.doesNotMatch(trusted, /DAILY_SNAPSHOT/);
   const legacy = read('supabase/functions/radar-offers-feed/handler.js');
   assert.match(legacy, /status:'unavailable'/);
   assert.match(legacy, /FEED_RATE_LIMITED/);

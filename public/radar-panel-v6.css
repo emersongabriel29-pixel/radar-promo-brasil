@@ -21,7 +21,7 @@ body{background:var(--rp-bg);color:var(--rp-ink)}
 .card{border:1px solid var(--rp-line);border-radius:var(--rp-radius-lg);box-shadow:none}
 .btn,.input,select.input{border-radius:var(--rp-radius)}
 .pill{height:20px;font-size:11px;font-weight:700;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center}
-.pill.idle{background:#eef2f7;color:var(--rp-muted)}
+.pill.idle{background:#eef2f7;color:#475569}
 .pill.err{background:#fdecec;color:var(--rp-err)}
 /* J8: #9a6a00 sobre #fff4e0 tinha contraste 4,34 (<4,5 WCAG AA); #8a5f00 = 5,18. */
 .pill.warn{background:#fff4e0;color:#8a5f00}
