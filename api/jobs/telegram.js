@@ -4,7 +4,7 @@ import { configuredBotToken, sendTelegramOffer } from 'lib/telegram.js';
 import { cacheOfferImage } from 'lib/offer-images.js';
 import { formatPromo } from 'lib/promo-message.js';
 import { eligiblePublication, deferUnsentPublications } from 'lib/delivery.js';
-import { publicationPrioritySql } from 'lib/publication-priority.js';
+import { publicationPrioritySql, salesOrderSql } from 'lib/publication-priority.js';
 import { medicationProductSql } from 'lib/product-safety.js';
 import { claimWindowSize } from 'lib/queue-core.js';
 import { classifyTelegramDeliveryError, TELEGRAM_MAX_ATTEMPTS } from 'lib/telegram-core.js';
@@ -205,7 +205,7 @@ async function processAccount(accountId, settings, {deadline=Date.now()+50000,pi
               OR lower(regexp_replace(COALESCE(recent_offer.title,''),'[^a-zA-Z0-9]+','','g'))=lower(regexp_replace(COALESCE(o.title,''),'[^a-zA-Z0-9]+','','g'))
             )
         ))
-      ORDER BY ${publicationPrioritySql('p','o','d')} DESC,p.created_at ASC
+      ORDER BY ${salesOrderSql('d')} DESC,${publicationPrioritySql('p','o','d')} DESC,p.created_at ASC,d.commission_rate DESC NULLS LAST,p.id ASC
       LIMIT $3
     `,[candidateIds,accountId,Math.min(200,limit*8)])).rows;
     if (candidates.length) { selected=source; selectedConfig=item; rows=candidates; break; }

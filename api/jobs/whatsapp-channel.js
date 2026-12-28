@@ -1,7 +1,7 @@
 import { config } from 'hatchable';
 import { db } from 'lib/radar-db.js';
 import { eligiblePublication, claimPublication } from 'lib/delivery.js';
-import { publicationPrioritySql, discoveryPriorityJoin } from 'lib/publication-priority.js';
+import { publicationPrioritySql, discoveryPriorityJoin, salesOrderSql } from 'lib/publication-priority.js';
 import { sendWhatsAppChannelText } from 'lib/whatsapp-channel.js';
 import { cacheOfferImage } from 'lib/offer-images.js';
 import { formatPromo } from 'lib/promo-message.js';
@@ -59,7 +59,7 @@ export default async function(req, res) {
       AND g.id=ANY($1::text[])
       AND NULLIF(trim(g.external_id),'') IS NOT NULL
       AND ${eligiblePublication}
-    ORDER BY ${publicationPrioritySql('p','o','d')} DESC,p.created_at
+    ORDER BY ${salesOrderSql('d')} DESC,${publicationPrioritySql('p','o','d')} DESC,p.created_at,d.commission_rate DESC NULLS LAST,p.id
     LIMIT ${Math.min(200, turnLimit * 8)}
   `, [containment.pilotDestinationIds])).rows;
   // Teto piloto por destino/dia também no canal (mesma regra do Telegram).

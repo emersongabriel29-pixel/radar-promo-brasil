@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   PUBLICATION_PRIORITY_WEIGHTS, PUBLICATION_PRIORITY_NEUTRALS,
+  UNKNOWN_SALES_ORDER_VALUE, salesOrderValue, salesOrderSql,
   publicationPriority, publicationPriorityComponents, publicationPrioritySql,
   publicationPriorityDetail,
 } from '../lib/publication-priority.js';
@@ -13,6 +14,7 @@ import {
 } from '../lib/canonical-dedup.js';
 import {
   planEnqueue, compareQueueCandidates, orderWithSoftDiversity, diversityCap,
+  selectClaimCandidates,
 } from '../lib/queue-core.js';
 import { summarizeSelectionBySource, selectionEvidenceSql } from '../lib/ranking-evidence.js';
 
@@ -376,4 +378,66 @@ test('autopilot liga dedup/diversidade sem tocar no modelo automático', () => {
   assert.match(autopilot, /discovery_commission_rate/);
   assert.match(autopilot, /title: offer\.title, current_price: offer\.current_price/);
   assert.match(autopilot, /blockedCanonicalDuplicates/);
+});
+
+// Mais vendidas primeiro (Emerson, 2026-12-27 22:54): sem limiar fixo de
+// desconto/economia; ordem de chamada = travas duras (tier), vendas,
+// score, idade, comissão só no fim. Desconhecido = neutro 99, nunca 0.
+test('mais vendidas primeiro: venda conhecida manda sobre score e comissão', () => {
+  const maisVendida = { tier: 0, priority: 40, sales_count: 5000, commission_rate: 0,
+    offerCreatedAt: '2026-12-27T10:00:00Z', idempotency_key: 'mv' };
+  const melhorScore = { tier: 0, priority: 95, sales_count: 100, commission_rate: 50,
+    offerCreatedAt: '2026-12-26T10:00:00Z', idempotency_key: 'ms' };
+  assert.ok(compareQueueCandidates(maisVendida, melhorScore) < 0);
+  // Trava dura (tier sem preço oficial fresco) continua antes de vendas.
+  const inelegivel = { ...maisVendida, tier: 1, sales_count: 999999 };
+  assert.ok(compareQueueCandidates(melhorScore, inelegivel) < 0);
+  // Sem limiar: venda baixa continua na fila, só depois na ordem.
+  const plan = planEnqueue([
+    { ...melhorScore, offer_id: 'ms', group_id: 'g1', source: 'SHOPEE', category_id: 'c1', title: 'Produto score alto modelo a1' },
+    { ...maisVendida, offer_id: 'mv', group_id: 'g1', source: 'ALIEXPRESS', category_id: 'c2', title: 'Produto mais vendido modelo a2' },
+    { tier: 0, priority: 99, sales_count: 1, commission_rate: 50, offer_id: 'baixa', group_id: 'g1',
+      source: 'LOMADEE', category_id: 'c3', title: 'Produto venda baixa modelo a3',
+      offerCreatedAt: '2026-12-27T10:00:00Z', idempotency_key: 'baixa' },
+  ], {}, 0, { perDestination: 56, total: 672 });
+  assert.deepEqual(plan.accepted.map(x => x.offer_id), ['mv', 'ms', 'baixa']);
+});
+
+test('vendas desconhecidas = neutro 99: ML não é enterrado nem ganha de best-seller', () => {
+  assert.equal(UNKNOWN_SALES_ORDER_VALUE, 99);
+  assert.equal(salesOrderValue({ sales_count: null }), 99);
+  assert.equal(salesOrderValue({}), 99);
+  assert.equal(salesOrderValue({ sales_count: 0 }), 0);
+  assert.equal(salesOrderSql('d'), 'COALESCE(d.sales_count, 99)');
+  const mlSemVendas = { tier: 0, priority: 60.52, sales_count: null,
+    offerCreatedAt: '2026-12-27T10:00:00Z', idempotency_key: 'ml' };
+  const vendaBaixa = { tier: 0, priority: 90, sales_count: 10,
+    offerCreatedAt: '2026-12-26T10:00:00Z', idempotency_key: 'vb' };
+  const bestSeller = { tier: 0, priority: 40, sales_count: 5000,
+    offerCreatedAt: '2026-12-27T10:00:00Z', idempotency_key: 'bs' };
+  assert.ok(compareQueueCandidates(mlSemVendas, vendaBaixa) < 0);
+  assert.ok(compareQueueCandidates(bestSeller, mlSemVendas) < 0);
+  // Gap de score equivalente segue <= 2 (ordem muda, score não).
+  const base = { radar_score: 60, title: 'Fone Bluetooth Xiaomi Redmi Buds 6',
+    current_price: 15000, price_history_count: 0, original_price: null, discount_percent: 0 };
+  const shopee = publicationPriority({ ...base, rating: 4.8, sales_count: 5000,
+    raw_data: { isOfficialShop: 'true', ship_from_country: 'BR' } }).score;
+  const ml = publicationPriority({ ...base, rating: null, sales_count: null, raw_data: {} }).score;
+  assert.ok(Math.abs(shopee - ml) <= 2);
+});
+
+test('claim e seletor SQL chamam mais vendidas primeiro, comissão no fim', () => {
+  const rows = [
+    { id: 'a', priority: 95, sales_count: 10, commission_rate: 50, createdAt: '2026-12-26T10:00:00Z' },
+    { id: 'b', priority: 40, sales_count: 5000, commission_rate: 0, createdAt: '2026-12-27T10:00:00Z' },
+    { id: 'c', priority: 60, sales_count: null, commission_rate: 9, createdAt: '2026-12-27T10:00:00Z' },
+  ];
+  assert.deepEqual(selectClaimCandidates(rows, 3).map(x => x.id), ['b', 'c', 'a']);
+  for (const file of ['lib/autopilot.js', 'api/jobs/telegram.js',
+    'api/jobs/whatsapp-channel.js', 'api/n8n/bridge.js', 'api/jobs/hourly.js']) {
+    assert.match(read(file), /salesOrderSql\('d'\)/, file);
+  }
+  assert.match(read('lib/autopilot.js'),
+    /ORDER BY \$\{salesOrderSql\('d'\)\} DESC, \(\$\{publicationPrioritySql/);
+  assert.match(read('lib/autopilot.js'), /sales_count: offer\.discovery_sales_count/);
 });
