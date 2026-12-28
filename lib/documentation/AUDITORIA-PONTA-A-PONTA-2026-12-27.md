@@ -1,5 +1,7 @@
 # Radar Promo Brasil — auditoria ponta a ponta (2026-12-27)
 
+> **Faixa de superado (28/12/2026):** Fotografia de 27/12 anterior ao veredito. Piloto Telegram: NO-GO (28/12/2026) — ver ESTADO-PILOTO-2026-12-28.md. Não citar 'pronto/aprovado' daqui como go.
+
 Pedido de Emerson: botões, quadros/modais, fluxos até o final, mobile e
 computador, nas 25 abas — e o Radar inteiro ponta a ponta. Um relatório só.
 

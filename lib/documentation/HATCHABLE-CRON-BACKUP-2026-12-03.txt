@@ -1,8 +1,16 @@
 BACKUP DE RECUPERAÇÃO — cron jobs originais do Hatchable antes da pausa de 03/12/2026.
 Arquivo preservado em diretório de documentação não servido como asset público.
 
-BACKUP REVERSÍVEL — agendamentos removidos temporariamente de hatchable.toml em 2026-12-03.
-Restaurar os blocos abaixo em hatchable.toml e fazer deploy para reativar.
+REGISTRO HISTÓRICO — agendamentos removidos de hatchable.toml em 2026-12-03.
+NÃO RESTAURAR. Este arquivo é só o mapa do que foi pausado; ele não é
+instrução de religamento. Restaurar os blocos abaixo religaria coleta,
+publicação (Telegram, autopilot, extensão, social) e IA de uma vez, contra
+a regra vigente: coleta/publicação desligadas, religar só no 100%, no final,
+em etapa separada, com ordem nova e explícita de Emerson e de forma seletiva
+(cron a cron, nunca o backup inteiro). Veredito do piloto Telegram em
+28/12/2026: no-go. Ver ESTADO-PILOTO-2026-12-28.md neste diretório.
+A cópia que morava em public/ foi removida nesta reconciliação; o conteúdo
+integral (15 blocos [[cron]] + 2 exports de schedule) fica preservado aqui.
 
 [[cron]]
 path = "/api/jobs/hourly"

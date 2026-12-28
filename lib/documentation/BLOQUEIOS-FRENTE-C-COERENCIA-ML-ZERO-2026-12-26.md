@@ -1,5 +1,7 @@
 # Bloqueios pré-religamento — Frente C: ML zero explícito + coerência das telas (2026-12-26)
 
+> **Faixa de superado (28/12/2026):** ML 'fora do piloto' superado em 27/12 22:44: ML dentro do piloto, sem coletor automático; lane manual em 28/12.
+
 Autorização: Emerson, "Corrige os bloqueios antes de religar". Base local
 `cad7767` (= produção GitHub `cfc8864` / Hatchable v695). **Somente código
 local + testes + commit local: sem push, sem deploy, nada religado.**

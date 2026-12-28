@@ -1,5 +1,7 @@
 # Menu por destinos + telas Site/App somente leitura — Fases 1-2 (2026-12-26)
 
+> **Faixa de superado (28/12/2026):** Superado em 27/12 pela reestruturação do painel: 25 abas visíveis, nenhuma função oculta/arquivada (REESTRUTURACAO-PAINEL-2026-12-27.md).
+
 Autorização: Emerson autorizou as fases 1-2 da auditoria do menu/painel
 (2026-12-26), incluindo processar o repo, editar, testar e sincronizar
 GitHub ↔ Hatchable após aviso de risco. Coleta e publicação seguem

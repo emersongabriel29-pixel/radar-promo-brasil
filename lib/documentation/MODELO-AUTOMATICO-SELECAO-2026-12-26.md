@@ -1,5 +1,7 @@
 # Modelo automático de seleção e envio — decisão de Emerson (2026-12-26)
 
+> **Faixa de superado (28/12/2026):** Modelo automático vigente; pesos de ranking e comissão 5% deste documento foram superados em 27/12 (comissão só desempate, renormalização, mais vendidas primeiro — RANKING-*-2026-12-27.md).
+
 ## Decisão
 
 Emerson corrigiu o modelo em 2026-12-26: o Radar Promo Brasil é de **envio

@@ -1,5 +1,7 @@
 # Decisão 27/12/2026 — trava dura WhatsApp manual + DISPATCHING block
 
+> **Faixa de superado (28/12/2026):** Superado em parte no mesmo dia: a trava dura do manual WhatsApp foi substituída pela contenção piloto (PACOTE-STITCH, 27/12). O DISPATCHING block deste documento continua vigente.
+
 Emerson decidiu: "Trava manual WhatsApp e bloqueia DISPATCHING velho".
 
 ## WhatsApp manual (J5)

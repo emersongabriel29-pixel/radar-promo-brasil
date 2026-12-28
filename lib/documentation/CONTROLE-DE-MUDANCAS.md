@@ -265,3 +265,15 @@ Emerson autorizou incluir ideias úteis em todas as funcionalidades. Faixa de sa
 - 2026-12-28 — Lane manual ML (Emerson “Faça”): importar meli.la do Gerador oficial + preço manual MANUAL_AFFILIATE_PAGE válido 48h, sem virar OFFICIAL_API, sem scraping/cookie, importar não enfileira/publica, porta única/tetos/freio/contenção/DISPATCHING valendo. Doc: LANE-MANUAL-ML-2026-12-28.md. Coleta/publicação não religadas.
 
 - 2026-12-28 — CI gate/e2e corrigidos (Emerson "Sim" processar clone): 3 contratos de teste atualizados ao SQL compartilhado de preço confiável sem enfraquecer asserção (queue-scheduler, pacote-stitch fronteira 24h/48h, bloqueadores-j4 offers-feed; oficial 24h/manual 48h, snapshot fora); e2e causa era contraste da pill SECO/idle 4,23<4,5 na faixa de saúde, cor #475569 em public/radar-panel-v6.css. Build 260 OK, gate 479 testes 475 pass/3 baseline/1 skipped (sem regressão nova), e2e 3/3. Coleta/publicação não religadas, nada enviado. Rollback: reverter commit/deploy nos dois ambientes.
+
+- 2026-12-28 — Reconciliação de documentação (decisões do Pikachu):
+  arquivos divergentes entre docs/ e lib/documentation/ igualados
+  (lib como fonte nas cópias byte a byte, fusão em INDICE e SITE-PUBLICO,
+  newline final em 4); índice único com seção de superados/revogados e
+  faixa de superado no topo dos 7 documentos revogados, nos dois caminhos;
+  backup de crons de 03/12 fora de public/ e preservado só como registro
+  histórico neutralizado em lib/documentation/ (não restaurar); estado
+  registrado: Hatchable v731 live, coleta/publicação desligadas, piloto
+  Telegram NO-GO, lista curta P0 em ESTADO-PILOTO-2026-12-28.md; adendo
+  normativo novo na Regra Master fora deste lote. Nada religado, nada
+  enviado. Rollback: reverter o commit nos dois ambientes conferindo hashes.

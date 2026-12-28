@@ -1,5 +1,7 @@
 # Fila de publicações: timeout, freio e alerta — 25/12/2026
 
+> **Faixa de superado (28/12/2026):** Freio 56/672 vigente; aprovação humana/Fase 1 deste documento foi revogada em 26/12 pelo modelo automático.
+
 Ordem de Emerson às 21:48: "Corrige a fila: timeout, freio e alerta".
 Fonte de verdade da tarefa: GitHub `main` `69359c5` = Hatchable v687
 (regra das 48h), conferidos antes da edição. Coleta/publicação seguem

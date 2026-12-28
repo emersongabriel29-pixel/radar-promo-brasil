@@ -4,6 +4,8 @@
 
 Ver AUDITORIA-SITE-2026-12-01.md neste diretório. Revisadas 25 áreas; 20 testes de código/API, 18 de navegador e cinco de regras Firestore aprovados localmente; npm audit sem vulnerabilidades conhecidas. Relatório e referências são rascunhos privados, sem deploy. Login/push reais, preços atuais, domínio, privacidade e operação continuam pendentes de homologação. Preservadas as diferenças anteriores destes espelhos com o GitHub.
 
+Nota de reconciliação (28/12/2026): as oito vulnerabilidades relatadas no corpo deste documento foram corrigidas depois, conforme "Auditoria posterior" e "Estado posterior" no fim deste mesmo documento; o corpo fica como registro de 01/12/2026.
+
 Atualizado em 01/12/2026. Este repositório (`radar-promo-blog`, main) é a interface destinada ao público externo. O sistema administrativo e as integrações de afiliados continuam em `emersongabriel29-pixel/radar-promo-brasil`.
 
 ## Fluxo e responsabilidade
@@ -42,3 +44,11 @@ Firebase Auth/Firestore existentes foram preservados. Login social, alertas pess
 Integração de leitura testada localmente; lançamento público pendente. Hatchable principal permanece na v674, com documentação desta tarefa espelhada como rascunho privado, sem deploy do painel. Alterações válidas do painel não foram substituídas. Os espelhos anteriores de INDICE.md e CONTROLE-DE-MUDANCAS.md divergem do GitHub; foram preservados, acrescentando somente as referências desta tarefa. O documento novo é espelhado integralmente. Não há sincronização bidirecional automática confirmada.
 
 Rollback do site: reverter o commit desta integração, mantendo o commit de importação c43941b. Não há migração de banco ou alteração de segredo para reverter. Os commits definitivos são identificados no histórico dos dois repositórios.
+
+
+## Auditoria posterior
+
+O estado técnico atualizado está em [AUDITORIA-SITE-2026-12-01.md](./AUDITORIA-SITE-2026-12-01.md). As oito vulnerabilidades do registro anterior foram corrigidas; auditoria npm posterior com zero vulnerabilidades conhecidas. Verificações locais aprovadas não substituem os testes reais de domínio, provedores de login, preços e push. Sem deploy nesta tarefa.
+
+
+Estado posterior: [continuidade em 02/12/2026](./CONTINUIDADE-SITE-2026-12-02.md). A conversão monetária do site foi corrigida; o filtro global depende da implantação explicitamente autorizada do candidato v4.

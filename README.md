@@ -1,5 +1,10 @@
 # Radar Promo Brasil
 
+> Estado em 28/12/2026: Hatchable v731 live, coleta/publicação
+> desligadas, piloto Telegram **no-go**. Ver
+> [docs/ESTADO-PILOTO-2026-12-28.md](docs/ESTADO-PILOTO-2026-12-28.md)
+> e [docs/INDICE.md](docs/INDICE.md) (superados marcados).
+
 > Documentação oficial e política de mudanças: [docs/INDICE.md](docs/INDICE.md). Toda alteração deve atualizar a documentação na mesma tarefa; ver [CONTROLE-DE-MUDANCAS](docs/CONTROLE-DE-MUDANCAS.md).
 
 Painel privado para organizar ofertas afiliadas, gerar conteúdo com fatos verificados, preparar filas e integrar entregas via Telegram, n8n e Meta. O projeto usa JavaScript sem compilação no Hatchable e oferece um adaptador Express/PGlite para desenvolvimento e operação privada standalone.

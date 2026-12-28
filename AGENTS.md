@@ -1,5 +1,10 @@
 # Radar Promo Brasil
 
+> Estado em 28/12/2026: Hatchable v731 live, coleta/publicação
+> desligadas, piloto Telegram **no-go**. Ver
+> [docs/ESTADO-PILOTO-2026-12-28.md](docs/ESTADO-PILOTO-2026-12-28.md)
+> e [docs/INDICE.md](docs/INDICE.md) (superados marcados).
+
 Antes de mudanças de interface, leia `.codex/skills/ui-ux-pro-max/SKILL.md` e `design-system/radar-promo-brasil/MASTER.md`. Preserve a identidade visual azul, as sete áreas de navegação e os recursos existentes. Preserve o isolamento por `account_id`, credenciais vinculadas à conta e o isolamento entre integrações.
 
 ## Regra normativa: Regra Master e fluxos

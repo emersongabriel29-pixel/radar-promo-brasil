@@ -1,5 +1,7 @@
 # Porta única de política + mídia inválida + fronteira do dia + corrida + cota 429
 
+> **Faixa de superado (28/12/2026):** Porta única vigente; a decisão 'mídia inválida barra' foi revogada em 27/12 22:04 — mídia inválida cai pra texto (MIDIA-FALLBACK-TEXTO-2026-12-27.md).
+
 Data: 2026-12-27. Autorização: Emerson, "100% full trio" (18:49).
 Estado: código + testes no clone, **sem commit/push/deploy, coleta e
 publicação continuam desligadas, nenhum envio real**. Nenhuma função foi

@@ -1,5 +1,11 @@
 # Site público — integração Radar Promo Brasil
 
+## Auditoria do site público — 01/12/2026
+
+Ver AUDITORIA-SITE-2026-12-01.md neste diretório. Revisadas 25 áreas; 20 testes de código/API, 18 de navegador e cinco de regras Firestore aprovados localmente; npm audit sem vulnerabilidades conhecidas. Relatório e referências são rascunhos privados, sem deploy. Login/push reais, preços atuais, domínio, privacidade e operação continuam pendentes de homologação. Preservadas as diferenças anteriores destes espelhos com o GitHub.
+
+Nota de reconciliação (28/12/2026): as oito vulnerabilidades relatadas no corpo deste documento foram corrigidas depois, conforme "Auditoria posterior" e "Estado posterior" no fim deste mesmo documento; o corpo fica como registro de 01/12/2026.
+
 Atualizado em 01/12/2026. Este repositório (`radar-promo-blog`, main) é a interface destinada ao público externo. O sistema administrativo e as integrações de afiliados continuam em `emersongabriel29-pixel/radar-promo-brasil`.
 
 ## Fluxo e responsabilidade
