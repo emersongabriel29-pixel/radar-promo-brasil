@@ -82,26 +82,27 @@ test('J2: varredura para no teto, sem vaga ou em página curta; cabeça travada 
   }), false);
 });
 
-test('J2: PENDING velho envelhece e eventualmente vence a fresca', () => {
-  // Sem aging: 70 perde sempre para fresca 85 (starvation da auditoria).
-  // Com aging (+0,625/h, teto +30): vence antes de expirar em 48h.
+test('J2: PENDING velho envelhece no máximo +3 e vence perto do empate', () => {
+  // Aging teto +3 (trio go/no-go): 83 alcança 86 em 48h e vence fresca 85;
+  // oferta muito pior (70) NÃO é promovida sobre 85 pelo tempo de espera.
   let wonAtHour = null;
   for (let age = 0; age <= 48; age++) {
     const old = effectiveSelectionPriority(
-      { priority: 70, status: 'PENDING', createdAt: hoursAgo(age) }, NOW);
+      { priority: 83, status: 'PENDING', createdAt: hoursAgo(age) }, NOW);
     const fresh = effectiveSelectionPriority(
       { priority: 85, status: 'PENDING', createdAt: hoursAgo(0) }, NOW);
     if (old > fresh && wonAtHour === null) wonAtHour = age;
   }
   assert.ok(wonAtHour !== null && wonAtHour < 48, 'vence em ' + wonAtHour + 'h');
-  assert.equal(pendingAgingBonus({ status: 'PENDING', createdAt: hoursAgo(100) }, NOW), 30);
+  assert.equal(pendingAgingBonus({ status: 'PENDING', createdAt: hoursAgo(100) }, NOW), 3);
+  assert.ok(effectiveSelectionPriority({ priority: 70, status: 'PENDING', createdAt: hoursAgo(48) }, NOW) < 85);
   assert.equal(pendingAgingBonus({ status: 'APPROVED', createdAt: hoursAgo(40) }, NOW), 0);
-  // E no freio real: uma vaga, PENDING velha (70+25=95) entra, fresca (85) fica.
+  // E no freio real: uma vaga, PENDING velha (83+2,5) entra, fresca (85) fica.
   const plan = planEnqueue([
     cand('fresca', 'g1', { priority: 85 }),
     cand('velha', 'g1', {
       priority: Math.round(effectiveSelectionPriority(
-        { priority: 70, status: 'PENDING', createdAt: hoursAgo(40) }, NOW)),
+        { priority: 83, status: 'PENDING', createdAt: hoursAgo(40) }, NOW)),
       offerCreatedAt: hoursAgo(40),
     }),
   ], { g1: 55 }, 55, { perDestination: 56, total: 672 });

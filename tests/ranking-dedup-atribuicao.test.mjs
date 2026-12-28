@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import {
   PUBLICATION_PRIORITY_WEIGHTS, PUBLICATION_PRIORITY_NEUTRALS,
   publicationPriority, publicationPriorityComponents, publicationPrioritySql,
+  publicationPriorityDetail,
 } from '../lib/publication-priority.js';
+import { rankingShadowRun } from '../lib/ranking-shadow.js';
 import {
   canonicalProductKey, sameCanonicalProduct, planCanonicalDedup,
   chooseAttributionRepresentative, attributionTier,
@@ -25,8 +27,11 @@ test('pesos somam 100 e SQL usa os mesmos pesos/neutros do espelho JS', () => {
   assert.equal(Object.values(PUBLICATION_PRIORITY_WEIGHTS).reduce((a, b) => a + b, 0), 100);
   const sql = publicationPrioritySql('p', 'o', 'd');
   for (const weight of Object.values(PUBLICATION_PRIORITY_WEIGHTS)) {
-    assert.match(sql, new RegExp('\\* ' + (weight / 100).toFixed(2).replace('.', '\\.')));
+    assert.match(sql, new RegExp('\\* ' + weight + '\\b'));
   }
+  // Renormalização/cobertura/ajuste limitado espelhados no SQL.
+  assert.match(sql, /< 70/);
+  assert.match(sql, /GREATEST\(-2, LEAST\(2,/);
   // Choice por contagem de SKU não existe mais no SQL.
   assert.doesNotMatch(sql, /_radar_choice_count/);
   assert.match(sql, /isChoice/);
@@ -74,15 +79,14 @@ test('viés Lomadee/ML: sem discovery, sinais ausentes são neutros (não ~35 pt
   assert.equal(conhecidoRuim.shipFromBrazil, 0);
 });
 
-// Exemplos numéricos sintéticos antes/depois (mesmo produto, radar 60,
-// rating 4.8, 5.000 vendas, comissão 8% quando a fonte fornece).
-// Antes: Shopee 56,23 | Ali SKU 53,48 | Lomadee 34,75 | ML 28,75.
-// Depois (comissão fora do composto, decisão 18:54): Shopee 71,36 |
-// Ali SKU 63,81 | Ali Choice real 65,61 | Lomadee 49,15 | ML 48,35.
-// O gap ML x Shopee cai de 27,48 para 23,01;
-// o restante é sinal real que a Shopee fornece e o ML não (rating/vendas/
-// loja/BR), não punição por campo ausente.
-test('exemplos numéricos por fonte depois da correção (sintético)', () => {
+// Exemplos numéricos sintéticos (mesmo produto, radar 60, rating 4.8,
+// 5.000 vendas, comissão 8% quando a fonte fornece).
+// Gap ML x Shopee decomposto (antes da renormalização): rating 9,43 +
+// loja oficial 6,60 + vendas 5,77 + BR 1,20 = 23,01 — fonte, não oferta.
+// Depois (núcleo renormalizado + ajuste de enriquecimento teto +-2,
+// cobertura >=70 p/ impulso): Shopee 62,52 | Ali SKU 60,92 |
+// Ali Choice 60,92 | Lomadee 58,24 | ML 60,52. Gap ML x Shopee = 2,00.
+test('exemplos numéricos por fonte depois da renormalização (sintético)', () => {
   const base = {
     radar_score: 60, title: 'Fone Bluetooth Xiaomi Redmi Buds 6',
     current_price: 15000, price_history_count: 0,
@@ -110,15 +114,72 @@ test('exemplos numéricos por fonte depois da correção (sintético)', () => {
     ...base, original_price: null, discount_percent: 0, rating: null,
     sales_count: null, commission_rate: null, brand_name: null, raw_data: {},
   }).score;
-  assert.equal(shopee, 71.36);
-  assert.equal(aliSku, 63.81);
-  assert.equal(aliChoice, 65.61);
-  assert.equal(lomadee, 49.15);
-  assert.equal(ml, 48.35);
-  // Piso tudo-ausente: 41,00 (antes 21,75).
+  assert.equal(shopee, 62.52);
+  assert.equal(aliSku, 60.92);
+  assert.equal(aliChoice, 60.92);
+  assert.equal(lomadee, 58.24);
+  assert.equal(ml, 60.52);
+  assert.ok(Math.abs(shopee - ml) <= 2, 'gap equivalente <= 2: ' + (shopee - ml));
+  // Piso sem bônus: nada conhecido = 35, sem neutro inflando.
   assert.equal(publicationPriority({
     title: 'Produto generico', current_price: 1000, original_price: null,
-  }).score, 41);
+  }).score, 35);
+});
+
+test('cobertura mínima anti-jogo: enriquecimento esparso não impulsiona', () => {
+  // Só rating alto conhecido (cobertura 28+23=51 < 70): ajuste positivo 0.
+  const esparso = publicationPriorityDetail({
+    radar_score: 60, title: 'Produto generico', current_price: 1000,
+    original_price: null, rating: 5,
+  });
+  assert.equal(esparso.coverage, 51);
+  assert.equal(esparso.adjustment, 0);
+  assert.equal(esparso.score, 60);
+  // Enriquecimento conhecido-ruim penaliza no máximo -2, mesmo esparso.
+  const ruim = publicationPriorityDetail({
+    radar_score: 60, title: 'Produto generico', current_price: 1000,
+    original_price: null, rating: 1, sales_count: 0,
+    raw_data: { ship_from_country: 'CN' },
+  });
+  assert.equal(ruim.adjustment, -2);
+  assert.equal(ruim.score, 58);
+});
+
+test('shadow run seco: vencedores, cobertura e score por fonte (sintético)', () => {
+  const mk = (source, i, extra) => ({
+    offer_id: source + '-' + i, source, group_id: 'g1', category_id: 'c' + (i % 3),
+    tier: 0, offerCreatedAt: '2026-12-27T10:00:00Z',
+    radar_score: 55 + i, title: 'Fone Bluetooth Xiaomi Redmi Buds ' + i,
+    current_price: 15000, price_history_count: 0, ...extra,
+  });
+  const candidates = [
+    ...Array.from({ length: 8 }, (_, i) => mk('SHOPEE', i, {
+      original_price: null, rating: 4.8, sales_count: 5000,
+      raw_data: { isOfficialShop: 'true', ship_from_country: 'BR' },
+    })),
+    ...Array.from({ length: 8 }, (_, i) => mk('MERCADOLIVRE', i, {
+      original_price: null, rating: null, sales_count: null, raw_data: {},
+    })),
+    ...Array.from({ length: 8 }, (_, i) => mk('ALIEXPRESS', i, {
+      original_price: 30000, rating: 4.8, sales_count: 5000, brand_name: 'Xiaomi',
+      raw_data: { ship_from_country: 'CN' },
+    })),
+    ...Array.from({ length: 8 }, (_, i) => mk('LOMADEE', i, {
+      original_price: 30000, rating: null, sales_count: null, raw_data: {},
+    })),
+  ];
+  const shadow = rankingShadowRun(candidates, { windowPerDestination: 2 });
+  assert.equal(shadow.mode, 'shadow-dry-run');
+  assert.equal(shadow.totalCandidates, 32);
+  assert.equal(shadow.totalWinners, 2);
+  // Diversidade restrição na janela do piloto: vencedores de fontes distintas.
+  assert.equal(new Set(shadow.winners.map(w => w.source)).size, 2);
+  const ml = shadow.sources.find(s => s.source === 'MERCADOLIVRE');
+  const shopee = shadow.sources.find(s => s.source === 'SHOPEE');
+  assert.equal(ml.coverage.median, 29);
+  assert.equal(shopee.coverage.median, 82);
+  // Mesma qualidade de núcleo: medianas a <=2 pts entre fontes.
+  assert.ok(Math.abs(shopee.score.median - ml.score.median) <= 2);
 });
 
 test('comissão fora do score composto: não muda o score e não promove oferta pior', () => {
