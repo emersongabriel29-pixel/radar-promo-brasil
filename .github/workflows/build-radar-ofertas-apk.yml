@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: Checkout Flutter source revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: 2410f24980a12bd30a96393335e2cc094d4b152d
       - name: Verify Flutter project
