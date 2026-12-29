@@ -19,7 +19,7 @@ jobs:
           ref: 2410f24980a12bd30a96393335e2cc094d4b152d
       - name: Verify Flutter project
         run: test -f mobile/radar_promo_ofertas/pubspec.yaml
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
