@@ -305,3 +305,40 @@ Passo 0 e backup externo verificado do dia antes (60 tabelas,
   pronto (um comando por vez, sem CASCADE, evitando minuto 23,
   ~06:17 e ~07:15), ou de decisão separada sobre a ponte/Edge
   Function — sem forçar, sem segredo estacionado.
+
+## Liberacao de DDL na ponte — allowlist fechada (2026-12-29)
+
+Autorizacao: Emerson, "2" em 2026-12-29 19:23 — decisao separada de
+liberar DDL na ponte (`radar-db-bridge`) somente para a compactacao
+aprovada, com travas. Nao autoriza expor/copiar/registrar valor de
+segredo nem mexer nos segredos estacionados do worker; nada religado,
+nenhuma oferta/mensagem enviada, ML nao reconectado.
+
+- Ponte (`supabase/functions/radar-db-bridge/index.ts`, so no GitHub;
+  Edge Function do Supabase, fora do deploy Hatchable):
+  `validateStatement` ganha allowlist FECHADA e EXATA dos 4 comandos
+  da compactacao, byte a byte, sem CASCADE, sem parametros e fora de
+  transacao (um por chamada `query`): TRUNCATE em
+  `affiliate_discovery_snapshots`; VACUUM (FULL, ANALYZE) em
+  `affiliate_discovery_items`, `publications` e `offers`.
+  `offer_price_history` fora (ganho provado 0). Qualquer variante
+  (outra tabela, CASCADE, caixa diferente, comentario) e qualquer
+  DDL generico seguem recusados com `SQL_OPERATION_NOT_ALLOWED`.
+  Teste `tests/radar-db-bridge-compactacao.test.mjs` (so no GitHub)
+  extrai o validador da Edge Function e prova a allowlist: 4/4.
+- Flag de execucao continua no Hatchable
+  (`COMPACTACAO_APPLY_ENABLED` em `lib/compactacao-apply-core.js`):
+  desligada por padrao, ligada so na execucao autorizada e desligada
+  ao final com prova ao vivo (409 `COMPACTACAO_APPLY_DISABLED`). A
+  allowlist permanente da ponte nao abre comando nenhum alem dos 4.
+- Antes de executar: reconfirmar Passo 0 (PASSA 6/6) e backup
+  externo verificado do dia imediatamente antes; divergiu, para sem
+  compactar. Um comando por vez medindo bytes/linhas depois de cada
+  um, evitando o minuto 23 de cada hora, ~06:17 e ~07:15;
+  erro/timeout/contagem mudada para naquela tabela sem repetir.
+  Ganho honesto: faixa 16–68 MiB; nao prometer 80–100 MiB.
+- Redeploy da Edge Function no Supabase e o passo que ativa a
+  liberacao; sem ele a ponte viva segue recusando DDL e a flag do
+  Hatchable nao deve ser ligada. Coleta/publicacao seguem
+  desligadas; compactar nao religa nada (religar so no portal 100%,
+  ordem separada).

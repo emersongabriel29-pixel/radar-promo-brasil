@@ -13,10 +13,31 @@ async function verifySignature(rawBody,req,secret){
  const digest=await crypto.subtle.sign("HMAC",key,encoder.encode(timestamp+"."+nonce+"."+rawBody));
  return equalConstantTime(hex(digest),signature)?nonce:null;
 }
-function validateStatement(statement,params){
+// Compactacao do Supabase autorizada por Emerson em 2026-12-29 19:23
+// (decisao separada "2": liberar DDL na ponte somente para a
+// compactacao aprovada, com travas). Allowlist FECHADA e EXATA: so
+// estes 4 comandos, byte a byte, sem CASCADE, sem parametros, fora de
+// transacao (um por chamada). Qualquer variante (outra tabela, CASCADE,
+// caixa diferente, comentario, price_history) segue recusada com
+// SQL_OPERATION_NOT_ALLOWED. Nenhum DDL generico e liberado. A flag de
+// execucao fica no Hatchable (COMPACTACAO_APPLY_ENABLED, desligada por
+// padrao); esta lista permanente nao abre comando nenhum alem destes.
+const COMPACTACAO_DDL_ALLOWLIST=new Set([
+ 'TRUNCATE TABLE "affiliate_discovery_snapshots"',
+ 'VACUUM (FULL, ANALYZE) "affiliate_discovery_items"',
+ 'VACUUM (FULL, ANALYZE) "publications"',
+ 'VACUUM (FULL, ANALYZE) "offers"'
+]);
+function isCompactacaoDdl(normalized){return COMPACTACAO_DDL_ALLOWLIST.has(normalized);}
+function validateStatement(statement,params,allowCompactacaoDdl=false){
  if(typeof statement!=="string"||encoder.encode(statement).length>MAX_SQL_BYTES)throw new Error("INVALID_SQL");
  const query=statement.trim();if(!query)throw new Error("EMPTY_SQL");
  const normalized=query.replace(/;\s*$/,"");if(normalized.includes(";"))throw new Error("MULTIPLE_STATEMENTS_NOT_ALLOWED");
+ if(isCompactacaoDdl(normalized)){
+  if(!allowCompactacaoDdl)throw new Error("SQL_OPERATION_NOT_ALLOWED");
+  if(!Array.isArray(params)||params.length!==0)throw new Error("INVALID_PARAMETERS");
+  return {query:normalized,params};
+ }
  const uncommented=normalized.replace(/^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)+/,"");
  const first=uncommented.match(/^([a-z]+)/i)?.[1]?.toUpperCase();
  if(!["SELECT","INSERT","UPDATE","DELETE","WITH","VALUES"].includes(first))throw new Error("SQL_OPERATION_NOT_ALLOWED");
@@ -28,8 +49,8 @@ function getClient(){
  if(!client)client=postgres(url,{max:1,idle_timeout:20,connect_timeout:10,prepare:false,ssl:"require"});
  return client;
 }
-async function runStatement(connection,operation){
- const checked=validateStatement(operation?.sql,operation?.params??[]);
+async function runStatement(connection,operation,allowCompactacaoDdl=false){
+ const checked=validateStatement(operation?.sql,operation?.params??[],allowCompactacaoDdl);
  const result=await connection.unsafe(checked.query,checked.params);
  return {rows:[...result],rowCount:Number(result.count??result.length??0)};
 }
@@ -52,7 +73,7 @@ Deno.serve(async(req)=>{
   const claimed=await db.unsafe("INSERT INTO private.radar_db_bridge_nonces(nonce,expires_at) VALUES($1,now()+interval '2 minutes') ON CONFLICT DO NOTHING RETURNING nonce",[nonce]);
   if(!claimed.length)return json({ok:false,error:"REPLAY_DETECTED",requestId},409);
   let result;
-  if(operation==="query")result=await runStatement(db,operations[0]);
+  if(operation==="query")result=await runStatement(db,operations[0],true);
   else{
    const transactionResults=await db.begin(async tx=>{const results=[];for(const item of operations)results.push(await runStatement(tx,item));return results;});
    result={results:transactionResults};
