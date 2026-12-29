@@ -226,3 +226,31 @@ ler também o `RUNNING` mais antigo):
 Nada apagado, nenhuma rotina religada, coleta/publicação seguem
 desligadas. Os espelhos `docs/` e `lib/documentation/` seguem
 idênticos, incluindo as seções da Frente 2 e do preview de manutenção.
+
+## Passo 0 somente leitura — critérios da compactação (2026-12-29)
+
+Autorização: Emerson, "Sim" à opção 3 do Chopper (2026-12-29 19:04).
+Rota nova `GET /api/admin/passo0-preview` (admin, somente leitura;
+`lib/passo0-preview.js` + núcleo puro `lib/passo0-preview-core.js`,
+teste `tests/passo0-preview.test.mjs` só no GitHub), no padrão do
+preview de manutenção. Sem DDL, sem TRUNCATE/VACUUM, sem flag de
+apply, sem redeploy de Edge Function/segredo: compactar segue decisão
+separada dele.
+
+- Mede: tamanho total do banco (`pg_database_size`), bytes das 10
+  maiores tabelas, `count(*)` exato das 5 alvo, FKs apontando para
+  `affiliate_discovery_snapshots` (`pg_constraint`, alternativa
+  `information_schema`), soma das relações
+  (`pg_total_relation_size`, 68 tabelas) e veredito passa/para.
+- Critérios duros do inventário 2026-12-29: snapshots 0 linhas;
+  contagens 4.967/0/11.689/16.640/14.236; FKs 0 (só se provado);
+  68 tabelas; soma das relações perto de 385.892.352 bytes
+  (tolerância 1 MiB, divergência exata sempre nomeada).
+- Não provado nunca vira 0: se a ponte atual (`radar-db-bridge`)
+  bloquear catálogo/`pg_database_size`, o campo volta
+  `proven:false` com `null` e limitação nomeada, e o veredito é
+  `PASSA_NO_PROVADO_PARA_NO_NAO_PROVADO`. Soma das relações não é
+  `pg_database_size` (números distintos, rotulados).
+- Ganho honesto da compactação (preview): faixa 16–68 MiB no total,
+  tabela vazia `affiliate_discovery_snapshots` ~38,2 MiB
+  (40.034.304 bytes); não prometer 80–100 MiB.
