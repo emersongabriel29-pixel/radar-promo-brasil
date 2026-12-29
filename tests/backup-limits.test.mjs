@@ -7,7 +7,7 @@ process.env.STANDALONE_SCHEDULER_ENABLED='false';
 const {db,getDb}=await import('../hatchable/index.js');
 const {getOrCreateAccount}=await import('../lib/accounts.js');
 const {startChunkedBackup,advanceChunkedBackup,pruneBackups,BACKUP_RETENTION_POLICY}=await import('../lib/backups.js');
-const {getStorageQuota,quotaStatus,retentionPreview,RETENTION_POLICY}=await import('../lib/data-limits.js');
+const {getStorageQuota,quotaStatus,retentionPreview,RETENTION_POLICY,SUPABASE_FREE_STORAGE_LIMIT_MB}=await import('../lib/data-limits.js');
 const {verifyBackup}=await import('../scripts/verify-backup.mjs');
 let account;
 test.before(async()=>{
@@ -66,6 +66,8 @@ test('quota mede tabelas/bytes e alerta antes do teto; preview mede a regra 48h'
   assert.ok(quota.tables>=60);
   assert.ok(quota.bytes>0);
   assert.ok(quota.largestTables.length>=1);
+  // Ambiente local/standalone roteia Hatchable: teto de 50 tabelas vale.
+  assert.equal(quota.provider,'HATCHABLE');
   assert.equal(quota.tableLimit,50);
   assert.ok(quota.alerts.some(a=>a.code==='TABLE_LIMIT_EXCEEDED'));
   const preview=await retentionPreview({accountId:account.id});
@@ -76,6 +78,38 @@ test('quota mede tabelas/bytes e alerta antes do teto; preview mede a regra 48h'
   // Preview não apaga nada.
   assert.equal((await db.query('SELECT count(*)::int AS n FROM affiliate_discovery_snapshots WHERE account_id=$1',[account.id])).rows[0].n,10200);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM affiliate_discovery_items WHERE account_id=$1',[account.id])).rows[0].n,5);
+});
+
+test('quota rotula por provedor: limite de tabelas só no Hatchable, bytes vs 500 MB no Supabase',async()=>{
+  // Números reais do readiness de 2026-12-29 (banco vivo Supabase):
+  // 68 tabelas, 385.892.352 bytes. Contra o teto Hatchable era CRITICAL
+  // falso; contra os 500 MB do Supabase (500*1024*1024) é ~73,6%.
+  const supabaseLimitBytes=SUPABASE_FREE_STORAGE_LIMIT_MB*1024*1024;
+  assert.equal(supabaseLimitBytes,524288000);
+  const supa=quotaStatus({provider:'SUPABASE',tables:68,tableLimit:50,bytes:385892352,storageLimitBytes:supabaseLimitBytes});
+  assert.equal(supa.status,'WARNING');
+  assert.equal(supa.tableRatio,null);
+  assert.ok(!supa.alerts.some(a=>a.code.startsWith('TABLE_LIMIT')));
+  assert.deepEqual(supa.alerts.map(a=>a.code),['STORAGE_NEAR_LIMIT']);
+  assert.equal(supa.storagePercent,73.6);
+  const hatch=quotaStatus({provider:'HATCHABLE',tables:68,tableLimit:50,bytes:385892352,storageLimitBytes:0});
+  assert.equal(hatch.status,'CRITICAL');
+  assert.deepEqual(hatch.alerts.map(a=>a.code),['TABLE_LIMIT_EXCEEDED']);
+  // Supabase folgado não alerta; Supabase estourado alerta de verdade.
+  assert.equal(quotaStatus({provider:'SUPABASE',tables:68,tableLimit:null,bytes:100*1024*1024,storageLimitBytes:supabaseLimitBytes}).status,'OK');
+  const supaCritical=quotaStatus({provider:'SUPABASE',tables:68,tableLimit:null,bytes:480*1024*1024,storageLimitBytes:supabaseLimitBytes});
+  assert.equal(supaCritical.status,'CRITICAL');
+  assert.deepEqual(supaCritical.alerts.map(a=>a.code),['STORAGE_CRITICAL']);
+  // getStorageQuota com provedor Supabase: sem teto de tabelas, teto de
+  // bytes 500 MB, contagem de tabelas inalterada (nada apagado).
+  const quotaSupa=await getStorageQuota(db,'SUPABASE');
+  assert.equal(quotaSupa.provider,'SUPABASE');
+  assert.equal(quotaSupa.tableLimit,null);
+  assert.equal(quotaSupa.tableRatio,null);
+  assert.equal(quotaSupa.storageLimitMb,500);
+  assert.equal(quotaSupa.storageLimitBytes,524288000);
+  assert.ok(quotaSupa.tables>=60);
+  assert.ok(!quotaSupa.alerts.some(a=>a.code.startsWith('TABLE_LIMIT')));
 });
 
 test('expurgo de backups antigos é preview por padrão e respeita a retenção definida',async()=>{

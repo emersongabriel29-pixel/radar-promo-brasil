@@ -126,3 +126,29 @@ de preços (`offer_price_history`), ofertas e publicações intactos.
 Webhooks guardam 60 dias. Corte inicial executado sobre a descoberta
 parada desde 03/12/2026, reversível pela cópia externa completa de
 2026-12-26. Backup diário externo local + cópia semanal no Google Drive.
+
+## Correção do rótulo por provedor (2026-12-29, Frente 2)
+
+Autorização: Emerson, "Faça tudo" (2026-12-29). O readiness media o banco
+vivo Supabase (68 tabelas, 385.892.352 bytes em 2026-12-29) mas comparava
+com o teto de 50 tabelas do Hatchable Free, gerando `CRITICAL` falso
+(`TABLE_LIMIT_EXCEEDED`, `storageLimitBytes=null`). Correção em
+`lib/data-limits.js`, sem apagar nada e sem mudar a contagem de tabelas:
+
+- `provider=HATCHABLE`: teto de tabelas (padrão 50,
+  `radar_db_table_limit`) e teto de bytes só se configurado
+  (`radar_db_storage_limit_mb`, 0 = desconhecido), como antes.
+- `provider=SUPABASE`: sem teto de tabelas (`tableLimit=null`,
+  `tableRatio=null`, nenhum alerta `TABLE_LIMIT_*`); bytes comparados ao
+  teto conhecido do Supabase Free, 500 MB de banco
+  (`BANCO-SUPABASE-CORTE-2026-12-26.md`), salvo configuração explícita em
+  `radar_db_storage_limit_mb`. Convenção de MB já existente no código:
+  1 MB = 1024*1024 bytes, teto = 524.288.000 bytes; 385.892.352 bytes =
+  73,6% → `WARNING`/`STORAGE_NEAR_LIMIT` (limiares 70%/85% inalterados).
+- `storageQuota` passa a expor `provider`, `storageLimitMb` e
+  `storagePercent`. O provedor é o roteado por `lib/radar-db.js`
+  (`getDbProvider`), a mesma decisão que escolhe onde a medição roda.
+- O banco Hatchable congelado (rollback do corte) continua 68/50 enquanto
+  existir; ele não é o banco medido pelo readiness. O alerta cosmético de
+  backup interno (`lastComplete=null`, backup real é externo) é frente
+  separada e não foi misturado nesta correção.
