@@ -191,3 +191,38 @@ decisão separada.
   offers 34.103.296 B, publications 31.637.504 B, offer_price_history
   9.904.128 B — ~300 MiB de bloat estimado pela frente, a confirmar
   pela própria rota.
+
+## Alerta cosmético de backup interno (2026-12-29, Frente 3)
+
+Autorização: Emerson, "Faça tudo" (2026-12-29). Frente separada nomeada
+no fim da Frente 2: o readiness expunha `backupStatus.alert=true` para
+sempre (`lastComplete=null`, `running=0`), porque a regra era
+`!last || ageHours>48` sobre `operational_backups` — mas o backup oficial
+é externo desde 2026-12-27 (cron interno desligado; a rotina externa
+diária gera, baixa, verifica a restauração isolada e apaga a cópia
+interna). Ausência de cópia interna é o desenho, não falha: alerta falso
+da mesma classe do `CRITICAL` falso de storage.
+
+Correção em `lib/data-limits.js` (`backupStatusFrom`, função pura
+testada em `tests/backup-limits.test.mjs`) e `api/readiness.js` (passa a
+ler também o `RUNNING` mais antigo):
+
+- `backupStatus` ganha `mode:'EXTERNAL'`, `scope:'INTERNAL_COPIES_ONLY'`,
+  `alertReasons[]`, `oldestRunningAt`, `runningAgeHours` e `note`
+  explicando o desenho. Campos antigos (`lastComplete`, `ageHours`,
+  `running`, `alert`, `retention`) mantidos.
+- `alert=false` no estado normal (sem cópia interna, nada em andamento)
+  e com geração em andamento dentro do ciclo diário.
+- `alert=true` só no que a medição prova: `BACKUP_RUNNING_STUCK`
+  (geração interna `RUNNING` há mais de 24h, além do ciclo diário
+  externo) ou `BACKUP_STATUS_CHECK_FAILED` (falha da própria checagem).
+- Cópia interna completa antiga continua exposta com `ageHours`, sem
+  virar alerta de "sem backup".
+- Limite nomeado: o frescor da cópia externa não é visível do readiness;
+  quem prova é a rotina externa (manifesto + verificação isolada diária,
+  sequência de 7 dias em curso). `alert=false` significa "nenhuma cópia
+  interna travada", nunca "backup externo em dia".
+
+Nada apagado, nenhuma rotina religada, coleta/publicação seguem
+desligadas. Os espelhos `docs/` e `lib/documentation/` seguem
+idênticos, incluindo as seções da Frente 2 e do preview de manutenção.

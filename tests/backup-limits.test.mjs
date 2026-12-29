@@ -7,7 +7,7 @@ process.env.STANDALONE_SCHEDULER_ENABLED='false';
 const {db,getDb}=await import('../hatchable/index.js');
 const {getOrCreateAccount}=await import('../lib/accounts.js');
 const {startChunkedBackup,advanceChunkedBackup,pruneBackups,BACKUP_RETENTION_POLICY}=await import('../lib/backups.js');
-const {getStorageQuota,quotaStatus,retentionPreview,RETENTION_POLICY,SUPABASE_FREE_STORAGE_LIMIT_MB}=await import('../lib/data-limits.js');
+const {getStorageQuota,quotaStatus,retentionPreview,RETENTION_POLICY,SUPABASE_FREE_STORAGE_LIMIT_MB,backupStatusFrom,BACKUP_RUNNING_STUCK_HOURS}=await import('../lib/data-limits.js');
 const {verifyBackup}=await import('../scripts/verify-backup.mjs');
 let account;
 test.before(async()=>{
@@ -120,4 +120,32 @@ test('expurgo de backups antigos é preview por padrão e respeita a retenção 
   assert.equal(preview.removed,0);
   assert.ok(preview.totalComplete>=1);
   assert.equal(preview.candidates.length,0);
+});
+
+test('backupStatus: sem cópia interna é o desenho externo, não alerta (Frente 3)',async()=>{
+  const now=Date.parse('2026-12-29T18:52:56Z');
+  // Estado real de 2026-12-29: cópia interna apagada após verificação
+  // externa, nada em andamento. Antes: alert=true para sempre.
+  const normal=backupStatusFrom({lastComplete:null,running:0,oldestRunningAt:null,now});
+  assert.equal(normal.mode,'EXTERNAL');
+  assert.equal(normal.scope,'INTERNAL_COPIES_ONLY');
+  assert.equal(normal.alert,false);
+  assert.deepEqual(normal.alertReasons,[]);
+  assert.equal(normal.ageHours,null);
+  // Geração em andamento dentro do ciclo diário não alerta.
+  const runningFresh=backupStatusFrom({lastComplete:null,running:1,oldestRunningAt:new Date(now-3600000).toISOString(),now});
+  assert.equal(runningFresh.alert,false);
+  assert.equal(runningFresh.runningAgeHours,1);
+  // RUNNING travado além do ciclo diário alerta de verdade.
+  assert.equal(BACKUP_RUNNING_STUCK_HOURS,24);
+  const stuck=backupStatusFrom({lastComplete:null,running:1,oldestRunningAt:new Date(now-49*3600000).toISOString(),now});
+  assert.equal(stuck.alert,true);
+  assert.deepEqual(stuck.alertReasons.map(r=>r.code),['BACKUP_RUNNING_STUCK']);
+  assert.equal(stuck.runningAgeHours,49);
+  // Cópia interna completa antiga (manual/transitória) é exposta com a
+  // idade, sem virar alerta falso de "sem backup": o oficial é externo.
+  const internalOld=backupStatusFrom({lastComplete:{id:'bk-1',bytes:69723191,createdAt:new Date(now-72*3600000).toISOString()},running:0,oldestRunningAt:null,now});
+  assert.equal(internalOld.alert,false);
+  assert.equal(internalOld.ageHours,72);
+  assert.equal(internalOld.lastComplete.id,'bk-1');
 });

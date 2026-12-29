@@ -1,7 +1,7 @@
 import { config } from 'hatchable';
 import { db } from 'lib/radar-db.js';
 import { getQueueHealth } from 'lib/queue-health.js';
-import { getStorageQuota } from 'lib/data-limits.js';
+import { getStorageQuota, backupStatusFrom } from 'lib/data-limits.js';
 
 export const access='member';
 export const methods=['GET'];
@@ -73,15 +73,18 @@ export default async function(req,res){
   try{queueHealth=await getQueueHealth(db,a);}catch{queueHealth={state:'UNKNOWN',alert:false,reasons:['QUEUE_HEALTH_CHECK_FAILED']};}
   // Limites gratuitos + frescor do backup (frente B, 2026-12-26): medição
   // somente leitura, fora do cálculo de prontidão operacional. Alerta antes
-  // do teto de tabelas/storage e quando não há backup completo recente.
+  // do teto de tabelas/storage; backup oficial é externo, então o
+  // backupStatus só alerta geração interna travada ou falha de medição.
   let storageQuota=null,backupStatus=null;
   try{storageQuota=await getStorageQuota(db);}catch{storageQuota={status:'UNKNOWN',alerts:[{code:'QUOTA_CHECK_FAILED'}]};}
   try{
     const last=(await db.query("SELECT id,bytes,created_at AS \"createdAt\" FROM operational_backups WHERE account_id=$1 AND sha256<>'' ORDER BY created_at DESC LIMIT 1",[a])).rows[0]||null;
-    const running=(await db.query("SELECT count(*)::int AS n FROM operational_backups WHERE account_id=$1 AND sha256=''",[a])).rows[0].n;
-    const ageHours=last?Math.round((Date.now()-new Date(last.createdAt))/360000)/10:null;
-    backupStatus={lastComplete:last,ageHours,running,alert:!last||ageHours>48,retention:'14 diários + 4 semanais (preview)'};
-  }catch{backupStatus={lastComplete:null,ageHours:null,running:0,alert:true,retention:'14 diários + 4 semanais (preview)'};}
+    const runningRow=(await db.query("SELECT count(*)::int AS n,min(created_at) AS \"oldestRunningAt\" FROM operational_backups WHERE account_id=$1 AND sha256=''",[a])).rows[0];
+    // Backup oficial é externo (2026-12-27): sem cópia interna é o
+    // desenho, não alerta. Semântica e limites em lib/data-limits.js
+    // (backupStatusFrom, Frente 3 de 2026-12-29).
+    backupStatus=backupStatusFrom({lastComplete:last,running:runningRow.n,oldestRunningAt:runningRow.oldestRunningAt});
+  }catch{backupStatus={mode:'EXTERNAL',scope:'INTERNAL_COPIES_ONLY',lastComplete:null,ageHours:null,running:0,oldestRunningAt:null,runningAgeHours:null,alert:true,alertReasons:[{code:'BACKUP_STATUS_CHECK_FAILED'}],retention:'14 diários + 4 semanais (preview)',note:'Falha ao medir cópias internas de backup; o frescor da cópia externa é provado pela rotina externa.'};}
   return res.json({
     queueHealth,storageQuota,backupStatus,
     status:coreReady===core.length?'OPERATIONAL':'SETUP_REQUIRED',
