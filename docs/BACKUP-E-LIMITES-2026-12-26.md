@@ -290,3 +290,18 @@ Passo 0 e backup externo verificado do dia antes (60 tabelas,
   sem forçar. Ganho honesto: faixa 16–68 MiB; não prometer
   80–100 MiB. Coleta/publicação seguem desligadas; compactar não
   religa nada.
+
+- Resultado da execução autorizada (2026-12-29 19:19 -03): Passo 0
+  reconfirmado PASSA 6/6 e backup do dia verificado antes; o
+  `snapshots-truncate` foi recusado pela ponte com
+  `SQL_OPERATION_NOT_ALLOWED` (HTTP 400 da ponte) — DDL segue
+  bloqueado no `radar-db-bridge`, mesmo com os catálogos do
+  Passo 0 respondendo. Nada mudou: bytes da tabela
+  40.034.304 antes/depois, contagens idênticas, soma das relações
+  385.892.352. Os VACUUM FULL não foram tentados (mesma classe de
+  verbo bloqueada; erro = parar e reportar). Flag desligada de
+  novo ao final nos dois lados. Compactação segue pendente do
+  passo mínimo do Emerson no SQL Editor do Supabase pelo roteiro
+  pronto (um comando por vez, sem CASCADE, evitando minuto 23,
+  ~06:17 e ~07:15), ou de decisão separada sobre a ponte/Edge
+  Function — sem forçar, sem segredo estacionado.
