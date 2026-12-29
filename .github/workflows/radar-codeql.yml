@@ -39,7 +39,7 @@ jobs:
           mkdir -p codeql-results
           cp ../results/javascript.sarif codeql-results/javascript.sarif
       - name: Archive SARIF for manual triage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: radar-codeql-sarif-${{ github.run_id }}
           path: codeql-results/javascript.sarif

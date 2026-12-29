@@ -39,7 +39,7 @@ jobs:
         run: flutter build apk --debug
       - name: Upload test APK
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: radar-ofertas-debug-apk
           path: mobile/radar_promo_ofertas/build/app/outputs/flutter-apk/app-debug.apk
