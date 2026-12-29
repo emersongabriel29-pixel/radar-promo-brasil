@@ -1,4 +1,5 @@
 import { assertAliExpressResponse } from 'lib/aliexpress-response.js';
+import { classifyAliExpressError } from 'lib/aliexpress-error.js';
 import { config } from 'hatchable';
 import { db } from 'lib/radar-db.js';
 import { signTopParams } from 'lib/top-signature.js';
@@ -69,7 +70,7 @@ async function topRequest(credentials, method, business={}) {
   if(error){
     const code=clean(error.code||'API_ERROR',60),subCode=clean(error.sub_code||'',100),message=clean(error.msg||error.message||error.sub_msg||'Sem mensagem adicional do gateway.',300),requestId=clean(error.request_id||error.requestId||'',120);
     const detail=['AliExpress recusou a operação. Código: '+code,subCode?'Subcódigo: '+subCode:'','Detalhe: '+message,requestId?'Request ID: '+requestId:''].filter(Boolean).join(' | ');
-    throw Object.assign(new Error(detail),{status:502});
+    throw Object.assign(new Error(detail),{status:502,providerCode:code,requestId:requestId||null});
   }
   return assertAliExpressResponse(data, method);
 }
@@ -427,7 +428,7 @@ export default async function handler(req,res){
     if(requestedAction==='skuDetails'&&accountId&&/InsufficientPermission|insufficient permission|permission/i.test(String(error?.message||''))){
       try{await db.query("INSERT INTO account_integration_health(account_id,name,status,details,last_checked_at) VALUES($1,'ALIEXPRESS_SKU_DETAIL','PERMISSION_REQUIRED',$2,now()) ON CONFLICT(name,account_id) DO UPDATE SET status='PERMISSION_REQUIRED',details=EXCLUDED.details,last_checked_at=now()",[accountId,clean(error?.message||'InsufficientPermission',300)]);}catch{}
     }
-    console.error('integrations/aliexpress',JSON.stringify({name:String(error?.name||'Error').slice(0,60),status}));
+    console.error('integrations/aliexpress',JSON.stringify(classifyAliExpressError(error)));
     return res.status(status>=400&&status<600?status:502).json({error:error?.message||'Não foi possível consultar a API AliExpress.'});
   }
 }

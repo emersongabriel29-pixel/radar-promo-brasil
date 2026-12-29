@@ -1,0 +1,14 @@
+# Extração de #109, refeita sobre a main: atualizações com teto de PRs
+# abertas para não inundar a triagem.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
