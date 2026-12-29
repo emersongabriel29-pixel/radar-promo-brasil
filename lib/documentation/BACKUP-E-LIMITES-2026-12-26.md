@@ -254,3 +254,39 @@ separada dele.
 - Ganho honesto da compactação (preview): faixa 16–68 MiB no total,
   tabela vazia `affiliate_discovery_snapshots` ~38,2 MiB
   (40.034.304 bytes); não prometer 80–100 MiB.
+
+## Compactação apply — allowlist fechada com flag (2026-12-29)
+
+Autorização: Emerson, "Sim" em 2026-12-29 19:14 a compactar agora,
+começando pela tabela vazia (~38,2 MiB), com reconfirmação do
+Passo 0 e backup externo verificado do dia antes (60 tabelas,
+51.741 linhas, restauração isolada OK).
+
+- Rota nova `POST /api/admin/compactacao-apply` (admin;
+  `lib/compactacao-apply.js` + núcleo puro
+  `lib/compactacao-apply-core.js`, teste
+  `tests/compactacao-apply.test.mjs` só no GitHub). Allowlist
+  fechada de 4 passos, um comando por chamada, sem CASCADE e sem
+  SQL livre: `snapshots-truncate` (TRUNCATE sem CASCADE na tabela
+  vazia), `items-vacuum-full`, `publications-vacuum-full`,
+  `offers-vacuum-full` (VACUUM FULL, ANALYZE).
+  `offer_price_history` fora: ganho provado 0 no preview
+  (deadRowsEst 0, gainRangeBytes [0,0]).
+- Flag `COMPACTACAO_APPLY_ENABLED` no núcleo: desligada por padrão
+  no código final, ligada só durante a execução autorizada e
+  desligada de novo ao final (push + deploy nos dois lados).
+  Confirmação exata exigida no corpo da chamada.
+- Portões dentro da rota, medidos imediatamente antes de cada
+  comando pelo Passo 0: provedor SUPABASE, contagens exatas das 5
+  alvo iguais ao inventário (4.967/0/11.689/16.640/14.236) e, no
+  TRUNCATE, FKs para snapshots provadas em 0. Divergiu, não
+  executa. Depois do comando, mede bytes/linhas de novo; erro ou
+  timeout da ponte para naquela tabela sem repetir (o comando pode
+  ter concluído no servidor).
+- Rota de execução: ponte existente (`lib/radar-db.js` ->
+  `radar-db-bridge`), sem redeploy de Edge Function, sem segredo
+  novo/estacionado, ML não reconectado. Se a ponte bloquear DDL,
+  o passo mínimo é o SQL Editor do Supabase pelo roteiro pronto —
+  sem forçar. Ganho honesto: faixa 16–68 MiB; não prometer
+  80–100 MiB. Coleta/publicação seguem desligadas; compactar não
+  religa nada.
