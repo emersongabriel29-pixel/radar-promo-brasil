@@ -85,14 +85,14 @@ test('desconto não verificado não pontua no ranking atual', () => {
   const base = { radar_score: 60, title: 'Fone', current_price: 15000, price_history_count: 0 };
   const semDesconto = publicationPriority({ ...base, original_price: null, discount_percent: 0 });
   const naoVerificado = publicationPriority({
-    ...base, original_price: 30000, discount_percent: 50, original_price_verified: false,
+    ...base, original_price: 150000, discount_percent: 90, original_price_verified: false,
   });
   const verificado = publicationPriority({
-    ...base, original_price: 30000, discount_percent: 50, original_price_verified: true,
+    ...base, original_price: 150000, discount_percent: 90, original_price_verified: true,
   });
   assert.equal(naoVerificado.score, semDesconto.score);
   assert.equal(publicationPriorityDetail({
-    ...base, original_price: 30000, original_price_verified: false,
+    ...base, original_price: 150000, original_price_verified: false,
   }).known.discount, false);
   assert.ok(verificado.score > naoVerificado.score);
   // SQL: sem expressão de verificação, comportamento atual; com ela, o
