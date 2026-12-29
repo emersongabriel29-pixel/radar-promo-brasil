@@ -103,3 +103,37 @@ off/observe/block; contrato J10 sem exposição. Focados + vizinhos
 Rollback: reverter o diff desta frente nos dois ambientes conferindo
 hashes; config `radar_dispatch_recheck_stale` ausente/`off` mantém o
 comportamento anterior mesmo sem rollback do código.
+
+## J10 fechado — divergências de validação (frente 2, 2026-12-29)
+
+Aprovado por Emerson em 2026-12-29 ("Faça tudo"), portal 100% primeiro,
+sem religar coleta/publicação e sem envio. Base conferida idêntica nos
+dois lados antes de editar (GitHub main `6bbf74f8` = Hatchable v737;
+`api/readiness.js`, `api/telegram/incoming.js` e este documento com
+sha256 idêntico GitHub↔Hatchable).
+
+- Núcleo puro novo `lib/readiness-validation-core.js`:
+  `isValidTelegramWebhookSecret` (`^[A-Za-z0-9_-]{32,256}$`, o critério
+  que readiness e webhook-setup já usavam), `isValidIncidentEmail`
+  (mesmo formato do cadastro em Segurança, `api/growth.js`) e
+  `incidentContactState` (READY/MISSING/INVALID_FORMAT, sem expor o
+  e-mail).
+- `api/telegram/incoming.js` passa a exigir o mesmo critério do
+  readiness: antes aceitava >= 32 caracteres de qualquer alfabeto, então
+  segredo fora do padrão aparecia "inválido" no readiness e funcionaria
+  no recebimento. Sem risco para o segredo atual: o readiness ao vivo em
+  2026-12-29 já mostrava `telegramIngestion` READY, ou seja, o segredo
+  vigente já casa o padrão restrito (só o booleano foi lido, nenhum valor
+  tocado ou exposto).
+- `api/readiness.js`: contato de incidentes não conta mais pronto só
+  pela presença; revalida o formato e nomeia `INVALID_FORMAT` como
+  "formato inválido" (distinto de ausente). Ao vivo em 2026-12-29 o item
+  `security` estava READY antes da mudança; a prova pós-deploy é ele
+  continuar READY.
+- Teste `tests/readiness-validation.test.mjs` (só no GitHub, como os
+  testes das frentes anteriores): fronteiras 31/32/256/257, alfabeto
+  fora do padrão, formato de e-mail e fiação dos dois arquivos.
+- O que isto NÃO fecha do P0-3: contato/webhook ponta a ponta com envio
+  real continua proibido nesta etapa (religar só no 100%, com ordem nova
+  dele); registrar o webhook no Telegram (`setWebhook`) também não foi
+  executado. Fecha só a consistência da validação.

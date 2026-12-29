@@ -2,6 +2,7 @@ import { config } from 'hatchable';
 import { db } from 'lib/radar-db.js';
 import { getQueueHealth } from 'lib/queue-health.js';
 import { getStorageQuota, backupStatusFrom } from 'lib/data-limits.js';
+import { isValidTelegramWebhookSecret, incidentContactState } from 'lib/readiness-validation-core.js';
 
 export const access='member';
 export const methods=['GET'];
@@ -34,10 +35,10 @@ export default async function(req,res){
   let runwayConfigured=false,geminiVideoConfigured=false;
   try { runwayConfigured=Boolean(await config.get('RUNWAY_API_KEY')); } catch {}
   try { geminiVideoConfigured=Boolean(await config.get('GEMINI_API_KEY')); } catch {}
-  const telegramIngestionReady=telegram>0&&/^[A-Za-z0-9_-]{32,256}$/.test(telegramWebhookSecret);
+  const telegramIngestionReady=telegram>0&&isValidTelegramWebhookSecret(telegramWebhookSecret);
   const amazonCredential=q[12].rows[0]||null;
   const amazonCreatorsReady=amazonCredential?.status==='VALIDATED';
-  const storefront=Boolean(q[8].rows[0]?.published),incident=Boolean(q[9].rows[0]?.email);
+  const storefront=Boolean(q[8].rows[0]?.published),incidentContact=incidentContactState(q[9].rows[0]?.email),incident=incidentContact.ready;
   const health=Object.fromEntries(q[10].rows.map(x=>[x.name,x]));
   const aiReady=['TESTED','READY'].includes(health.ai?.status)&&Boolean(health.ai?.lastCheckedAt)&&Date.parse(health.ai.lastCheckedAt)>Date.now()-30*86400000;
   const deliveryProof=q[11].rows[0].n>0;
@@ -52,7 +53,7 @@ export default async function(req,res){
     item('queues','Filas ativas',queues>0,queues+' fila(s) ativa(s).','Crie uma fila com horário e intervalo.'),
     item('autopilot','Piloto automático configurado',autopilotReady,autopilotReady?'Pré-requisitos cadastrados e '+verifiedPriceCount+' oferta(s) com preço oficial verificado nas últimas 24 horas.':'Faltam oferta, regra, marketplace, destino, conector ou preço oficial verificado nas últimas 24 horas ('+verifiedPriceCount+' oferta(s) confirmada(s)).','Conclua oferta, marketplace, destino e canal de entrega e confirme os preços por fonte oficial.'),
     item('deliveryProof','Entrega confirmada',deliveryProof,deliveryProof?'Entrega oficial registrada nos últimos 30 dias.':'Nenhuma confirmação oficial recente nesta conta.','Valide uma publicação autorizada no destino e registre seu identificador oficial.'),
-    item('security','Contato de incidentes',incident,incident?'Contato configurado.':'Contato ainda não informado.','Informe um e-mail em Segurança.')
+    item('security','Contato de incidentes',incident,incident?'Contato configurado.':(incidentContact.state==='INVALID_FORMAT'?'Contato informado com formato inválido.':'Contato ainda não informado.'),'Informe um e-mail válido em Segurança.')
   ];
   const external=[
     item('ai','IA para conteúdo',aiReady,aiReady?'Provedor testado.':'Faça um teste no Estúdio de IA.','Abra o Estúdio e gere um conteúdo.'),

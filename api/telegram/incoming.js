@@ -3,6 +3,7 @@ import { db } from 'lib/radar-db.js';
 import { parseOfferMessage } from 'lib/offer-message-parser.js';
 import { formatPromo } from 'lib/promo-message.js';
 import { classifyProduct } from 'lib/category-classifier.js';
+import { isValidTelegramWebhookSecret } from 'lib/readiness-validation-core.js';
 const clean=(v,n=500)=>String(v??'').trim().slice(0,n);
 const uid=()=>crypto.randomUUID();
 async function fingerprint(value){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));return Array.from(new Uint8Array(bytes)).map(b=>b.toString(16).padStart(2,'0')).join('');}
@@ -11,7 +12,7 @@ export const methods=['POST'];
 export default async function(req,res){
  try{
   const secret=String(await config.get('TELEGRAM_WEBHOOK_SECRET')||'');
-  if(secret.length<32)return res.status(503).json({ok:false,error:'Webhook Telegram ainda não configurado: defina TELEGRAM_WEBHOOK_SECRET (mínimo 32 caracteres) nos segredos do projeto.'});
+  if(!isValidTelegramWebhookSecret(secret))return res.status(503).json({ok:false,error:'Webhook Telegram ainda não configurado: defina TELEGRAM_WEBHOOK_SECRET (32–256 caracteres: letras, números, hífen ou sublinhado) nos segredos do projeto.'});
   const supplied=String(req.headers['x-telegram-bot-api-secret-token']||'');
   if(!supplied||supplied.length!==secret.length)return res.status(401).json({ok:false,error:'Assinatura de webhook inválida.'});
   const a=new TextEncoder().encode(secret),b=new TextEncoder().encode(supplied);let diff=0;for(let i=0;i<a.length;i++)diff|=a[i]^b[i];if(diff!==0)return res.status(401).json({ok:false,error:'Assinatura de webhook inválida.'});
