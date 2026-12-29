@@ -126,3 +126,68 @@ de preços (`offer_price_history`), ofertas e publicações intactos.
 Webhooks guardam 60 dias. Corte inicial executado sobre a descoberta
 parada desde 03/12/2026, reversível pela cópia externa completa de
 2026-12-26. Backup diário externo local + cópia semanal no Google Drive.
+
+## Correção do rótulo por provedor (2026-12-29, Frente 2)
+
+Autorização: Emerson, "Faça tudo" (2026-12-29). O readiness media o banco
+vivo Supabase (68 tabelas, 385.892.352 bytes em 2026-12-29) mas comparava
+com o teto de 50 tabelas do Hatchable Free, gerando `CRITICAL` falso
+(`TABLE_LIMIT_EXCEEDED`, `storageLimitBytes=null`). Correção em
+`lib/data-limits.js`, sem apagar nada e sem mudar a contagem de tabelas:
+
+- `provider=HATCHABLE`: teto de tabelas (padrão 50,
+  `radar_db_table_limit`) e teto de bytes só se configurado
+  (`radar_db_storage_limit_mb`, 0 = desconhecido), como antes.
+- `provider=SUPABASE`: sem teto de tabelas (`tableLimit=null`,
+  `tableRatio=null`, nenhum alerta `TABLE_LIMIT_*`); bytes comparados ao
+  teto conhecido do Supabase Free, 500 MB de banco
+  (`BANCO-SUPABASE-CORTE-2026-12-26.md`), salvo configuração explícita em
+  `radar_db_storage_limit_mb`. Convenção de MB já existente no código:
+  1 MB = 1024*1024 bytes, teto = 524.288.000 bytes; 385.892.352 bytes =
+  73,6% → `WARNING`/`STORAGE_NEAR_LIMIT` (limiares 70%/85% inalterados).
+- `storageQuota` passa a expor `provider`, `storageLimitMb` e
+  `storagePercent`. O provedor é o roteado por `lib/radar-db.js`
+  (`getDbProvider`), a mesma decisão que escolhe onde a medição roda.
+- O banco Hatchable congelado (rollback do corte) continua 68/50 enquanto
+  existir; ele não é o banco medido pelo readiness. O alerta cosmético de
+  backup interno (`lastComplete=null`, backup real é externo) é frente
+  separada e não foi misturado nesta correção.
+
+## Preview de manutenção somente leitura — bloat (2026-12-29, frente 2)
+
+Autorização: Emerson, "Faça tudo" (2026-12-29). Rota nova
+`GET /api/admin/maintenance-preview` (admin, somente leitura;
+`lib/maintenance-preview.js` + núcleo puro
+`lib/maintenance-preview-core.js`, teste
+`tests/maintenance-preview.test.mjs` só no GitHub) que vigia o bloat do
+banco vivo roteado por `lib/radar-db.js`, no padrão do preview de mídia
+(`api/admin/media-retention-preview.js`). Sem DDL, sem VACUUM/TRUNCATE,
+sem flag de apply, sem redeploy de Edge Function/segredo: compactar é
+decisão separada.
+
+- Por tabela (todas, ordenadas por bytes): total/heap/índices/TOAST+
+  outros (`pg_total_relation_size`/`pg_relation_size`/
+  `pg_indexes_size`), linhas — `count(*)` exato nas 5 tabelas-alvo
+  (`affiliate_discovery_items`, `affiliate_discovery_snapshots`,
+  `offers`, `publications`, `offer_price_history`) e `n_live_tup`
+  estimado nas demais —, `n_dead_tup`, últimos vacuum/analyze.
+- Espaço morto estimado com método nomeado: `EMPTY_TABLE_BYTES` (0
+  linhas vivas: faixa [heap, total]) ou `PG_STAT_DEAD_TUPLE_RATIO`
+  (`n_dead_tup/(n_live_tup+n_dead_tup)`; piso = razão × heap, teto =
+  razão × total). Sem `pg_stat_user_tables` acessível, a rota cai para
+  a consulta sem pg_stat e nomeia a limitação (`SEM_PG_STAT`, faixa
+  `[null,null]` em tabela com linhas — número não inventado).
+  `pgstattuple` não é usado (exigiria extensão instalada).
+- Candidatas a compactação: teto de ganho ≥ 1 MiB e (tabela vazia com
+  bytes ou dead ratio ≥ 0,2), prioridade ALTA com teto ≥ 10 MiB ou
+  dead ratio ≥ 0,5, ordenadas pelo teto de ganho. Totais trazem faixa
+  de ganho somada e percentual de storage projetado contra o mesmo teto
+  do readiness (Supabase Free 500 MB = 524.288.000 bytes).
+- Limite honesto: a faixa é o que uma reescrita/compactação poderia
+  liberar; VACUUM comum só reutiliza espaço dentro da tabela e não
+  devolve bytes à cota. Inventário que motivou a rota (2026-12-29,
+  readiness v734): 68 tabelas, 385.892.352 bytes (73,6% de 500 MB,
+  WARNING); items 262.119.424 B, snapshots 40.034.304 B com 0 linhas,
+  offers 34.103.296 B, publications 31.637.504 B, offer_price_history
+  9.904.128 B — ~300 MiB de bloat estimado pela frente, a confirmar
+  pela própria rota.

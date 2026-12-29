@@ -277,3 +277,18 @@ Emerson autorizou incluir ideias úteis em todas as funcionalidades. Faixa de sa
   Telegram NO-GO, lista curta P0 em ESTADO-PILOTO-2026-12-28.md; adendo
   normativo novo na Regra Master fora deste lote. Nada religado, nada
   enviado. Rollback: reverter o commit nos dois ambientes conferindo hashes.
+
+- 2026-12-29 — Preview de manutenção somente leitura / bloat (Emerson
+  "Faça tudo", frente 2): rota nova `GET /api/admin/maintenance-preview`
+  (admin) + `lib/maintenance-preview.js`/`lib/maintenance-preview-core.js`
+  vigiando bytes/linhas por tabela (count exato nas 5 alvo: items,
+  snapshots, offers, publications, offer_price_history), espaço morto
+  estimado com método nomeado (EMPTY_TABLE_BYTES /
+  PG_STAT_DEAD_TUPLE_RATIO, fallback SEM_PG_STAT nomeado) e candidatas a
+  compactação com ganho em faixa. Sem DDL/VACUUM/TRUNCATE, sem flag de
+  apply, sem Edge Function/segredo; compactar é decisão separada.
+  Motivação: readiness v734 WARNING 385.892.352/524.288.000 bytes
+  (73,6%), snapshots 40.034.304 B com 0 linhas. Doc:
+  BACKUP-E-LIMITES-2026-12-26.md (espelhos docs/ e lib/documentation/
+  re-igualados). Coleta/publicação não religadas, nada enviado/apagado.
+  Rollback: reverter commit/deploy nos dois ambientes conferindo hashes.
