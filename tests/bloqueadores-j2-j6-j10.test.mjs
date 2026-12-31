@@ -183,13 +183,13 @@ test('J6: rechecagem no disparo em block fixo (decisão de Emerson); velho não 
 
 test('J10: prontidão confirma presença sem expor segredo nem contato', () => {
   const readiness = read('api/readiness.js');
-  // Contato de incidentes: account_security_settings.incident_email, só Boolean.
+  // Contato de incidentes: account_security_settings.incident_email, só estado/boolean (núcleo J10).
   assert.match(readiness, /SELECT incident_email AS email FROM account_security_settings/);
-  assert.match(readiness, /incident=Boolean\(q\[9\]\.rows\[0\]\?\.email\)/);
+  assert.match(readiness, /incidentContact=incidentContactState\(q\[9\]\.rows\[0\]\?\.email\),incident=incidentContact\.ready/);
   assert.match(readiness, /item\('security','Contato de incidentes',incident/);
-  // Segredo webhook: config do projeto, formato 32–256, nunca na resposta.
+  // Segredo webhook: config do projeto, critério 32–256 do núcleo J10, nunca na resposta.
   assert.match(readiness, /config\.get\('TELEGRAM_WEBHOOK_SECRET'\)/);
-  assert.match(readiness, /\^\[A-Za-z0-9_-\]\{32,256\}\$/);
+  assert.match(readiness, /isValidTelegramWebhookSecret\(telegramWebhookSecret\)/);
   assert.match(readiness, /telegramIngestionReady=telegram>0&&/);
   const response = readiness.slice(readiness.indexOf('return res.json({'));
   assert.doesNotMatch(response, /telegramWebhookSecret|incident_email|\.email/);
